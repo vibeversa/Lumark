@@ -2,7 +2,7 @@
   <img src="build/icons-src/appicon.svg" alt="Lumark logo" width="88" height="88">
 </p>
 
-# Lumark
+# Lumark 📖
 
 **A fast, cross-platform desktop Markdown reader with offline rendering and first-class right-to-left support.**
 
@@ -14,7 +14,7 @@
 
 Lumark is a dedicated desktop application for reading Markdown files as richly formatted documents. It works locally, integrates with the operating system, and is designed to handle mixed left-to-right and right-to-left content without compromising code, formulas, or diagrams.
 
-## Highlights
+## Highlights ✨
 
 - **Rich Markdown rendering:** CommonMark, GitHub Flavored Markdown, tables, task lists, KaTeX math, Shiki syntax highlighting, and Mermaid diagrams.
 - **First-class RTL support:** Automatic text-direction detection for Persian, Arabic, and Hebrew, while code, formulas, and diagrams remain left-to-right.
@@ -24,7 +24,7 @@ Lumark is a dedicated desktop application for reading Markdown files as richly f
 
 > **RTL example:** لومارک به‌صورت خودکار جهت متن فارسی و عربی را تشخیص می‌دهد، در حالی که کدهایی مانند `const value = 42;` و فرمول‌های ریاضی همچنان چپ‌به‌راست نمایش داده می‌شوند.
 
-## Download
+## Download ⬇️
 
 Download the latest installer or portable package from the [GitHub Releases](https://github.com/YahyaFazeli/Lumark/releases/latest) page.
 
@@ -36,7 +36,7 @@ Download the latest installer or portable package from the [GitHub Releases](htt
 | Fedora / RHEL | `.rpm` | x64 |
 | Linux (portable) | `.tar.gz` | x64 |
 
-### Installation Notes
+### Installation Notes ⚠️
 
 - **Windows:** Release builds are currently unsigned. Windows SmartScreen may require selecting **More info → Run anyway**.
 - **macOS:** Builds are currently unsigned without an Apple Developer ID. Gatekeeper may require opening the app through Finder's context menu.
@@ -44,7 +44,7 @@ Download the latest installer or portable package from the [GitHub Releases](htt
 
 Release assets include `SHA256SUMS.txt` for download verification.
 
-## Usage
+## Usage 📖
 
 Open a Markdown file by double-clicking an associated file, dragging it into Lumark, or using the Open File action.
 
@@ -57,7 +57,7 @@ lumark docs/intro.md docs/spec.md
 
 When Lumark is already running, additional files are routed to the existing instance as new tabs.
 
-### Keyboard Shortcuts
+### Keyboard Shortcuts ⌨️
 
 | Action | Windows / Linux | macOS |
 |---|---|---|
@@ -67,15 +67,15 @@ When Lumark is already running, additional files are routed to the existing inst
 | Close active tab | `Ctrl+W` | `Cmd+W` |
 | Print | `Ctrl+P` | `Cmd+P` |
 
-## Privacy and Security
+## Privacy and Security 🔒
 
 Lumark follows a local-first model: document rendering does not require remote services, and the application does not include analytics, telemetry, or crash reporting. Document content is processed through sanitization filters to reduce the risk of unsafe HTML, CSS, and SVG content.
 
 See the [Security and Privacy Specification](docs/security.md) and [Security Policy](SECURITY.md) for details.
 
-## Build from Source
+## Build from Source 🛠️
 
-### Prerequisites
+### Prerequisites 📋
 
 - Go `1.26.0+` (toolchain `1.26.10`)
 - Node.js 22.x and npm
@@ -83,7 +83,7 @@ See the [Security and Privacy Specification](docs/security.md) and [Security Pol
 - Task (go-task) 3.x
 - Platform-specific build dependencies (GTK/WebKit on Linux, Xcode Command Line Tools on macOS, and C++ build tools plus NSIS on Windows)
 
-### Development and Test Commands
+### Development and Test Commands 🧪
 
 ```bash
 # Install frontend dependencies
@@ -101,7 +101,7 @@ npm run test:offline
 npm run benchmark
 ```
 
-### Packaging
+### Packaging 📦
 
 ```bash
 # Debian package
@@ -117,7 +117,7 @@ task darwin:package APP_NAME=Lumark
 wails3 build
 ```
 
-## Project Documentation
+## Project Documentation 📚
 
 - [Architecture Overview](docs/architecture/OVERVIEW.md)
 - [Platform Support Matrix](docs/architecture/PLATFORM-SUPPORT.md)
@@ -127,18 +127,18 @@ wails3 build
 - [Release Acceptance Checklist](docs/release-checklist.md)
 - [Product Requirements Document](docs/PRD.md)
 
-## Contributing
+## Contributing 🤝
 
 Bug reports, suggestions, and contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) before contributing.
 
-## Security Reports
+## Security Reports 🛡️
 
 Please use [GitHub Security Advisories](https://github.com/YahyaFazeli/Lumark/security/advisories/new) for private vulnerability reports. See [SECURITY.md](SECURITY.md) for the disclosure policy.
 
-## License
+## License 📄
 
 Distributed under the [MIT License](LICENSE).
 
-## Acknowledgments
+## Acknowledgments 🙏
 
 Lumark is built with open-source projects including [Wails](https://wails.io/), [React](https://react.dev/), [Vite](https://vitejs.dev/), [KaTeX](https://katex.org/), [Mermaid](https://mermaid.js.org/), and [Shiki](https://shiki.style/).
