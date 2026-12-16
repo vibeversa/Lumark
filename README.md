@@ -14,6 +14,8 @@
 
 Lumark is a dedicated desktop application for reading Markdown files as richly formatted documents. It works locally, integrates with the operating system, and is designed to handle mixed left-to-right and right-to-left content without compromising code, formulas, or diagrams.
 
+![Lumark Application Screenshot](docs/screenshots/lumark-main-window.png)
+
 ## Highlights ✨
 
 - **Rich Markdown rendering:** CommonMark, GitHub Flavored Markdown, tables, task lists, KaTeX math, Shiki syntax highlighting, and Mermaid diagrams.
