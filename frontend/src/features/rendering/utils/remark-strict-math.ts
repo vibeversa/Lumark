@@ -21,7 +21,7 @@ export function escapeCurrencyDollars(markdown: string): string {
   for (let i = 0; i < parts.length; i += 2) {
     // Only prose parts (even indices)
     parts[i] = parts[i].replace(
-      /(^|[^\\])\$(\d+([.,]\d+)?(?=[\s,.;:!?)]|$))/g,
+      /(^|[^\\])\$(\d+([.,]\d+)?(?=[\s,.;:!?)]|\/[a-zA-Z]|$))/g,
       (_match, p1, p2) => `${p1}\\$${p2}`
     );
   }

@@ -33,6 +33,15 @@ describe('KaTeX Currency Avoidance & Display Scrolling (US-014.3)', () => {
     expect(screen.getByText('The price is $5.00 and $10.00.')).toBeInTheDocument();
   });
 
+  it('prevents accidental math conversion for per-unit currency ($100/seat) alongside escaped dollars', () => {
+    const markdown = 'The plan costs $10 and $20, or $100/seat for teams, and escaped \\$HOME stays literal.';
+    const { container } = render(<MarkdownViewer content={markdown} />);
+
+    expect(container.querySelector('.katex')).toBeNull();
+    expect(container.querySelector('.katex-error')).toBeNull();
+    expect(container.textContent).toContain('$100/seat for teams, and escaped $HOME stays literal.');
+  });
+
   it('preserves legitimate mathematical expressions alongside currency prose', () => {
     const markdown = `
 The price is $50 per license, and the discount formula is $d = 0.1 \\times p$.
