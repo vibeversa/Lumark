@@ -14,6 +14,11 @@ const (
 	DirectionRTL  = "rtl"
 	DirectionLTR  = "ltr"
 
+	// Reading width options
+	ReadingWidthNarrow = "narrow"
+	ReadingWidthMedium = "medium"
+	ReadingWidthWide   = "wide"
+
 	// Default numeric values
 	DefaultZoom      = 1.0
 	DefaultMaxRecent = 10
@@ -32,6 +37,7 @@ type SettingsDTO struct {
 	MaxRecentFiles      int      `json:"maxRecentFiles"`
 	ShowTableOfContents *bool    `json:"showToc,omitempty"`
 	TocPosition         string   `json:"tocPosition,omitempty"`
+	ReadingWidth        string   `json:"readingWidth,omitempty"`
 }
 
 // DefaultSettings returns a fresh SettingsDTO initialized to canonical defaults.
@@ -47,6 +53,7 @@ func DefaultSettings() SettingsDTO {
 		MaxRecentFiles:      DefaultMaxRecent,
 		ShowTableOfContents: &defaultShowTOC,
 		TocPosition:         "left",
+		ReadingWidth:        ReadingWidthMedium,
 	}
 }
 
@@ -60,6 +67,12 @@ func (s *SettingsDTO) NormalizeAndValidate() {
 	case "left", "right", "auto":
 	default:
 		s.TocPosition = "left"
+	}
+
+	switch s.ReadingWidth {
+	case ReadingWidthNarrow, ReadingWidthMedium, ReadingWidthWide:
+	default:
+		s.ReadingWidth = ReadingWidthMedium
 	}
 
 	switch s.Theme {

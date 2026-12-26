@@ -361,10 +361,26 @@ body.focus-mode .floating-toolbar-container {
 }
 
 /* --- Core Markdown Typography Container --- */
+.markdown-viewport {
+  --content-max-width: clamp(680px, 68%, 960px);
+}
+
+.markdown-viewport[data-content-width="narrow"] {
+  --content-max-width: clamp(520px, 50%, 720px);
+}
+
+.markdown-viewport[data-content-width="medium"] {
+  --content-max-width: clamp(680px, 68%, 960px);
+}
+
+.markdown-viewport[data-content-width="wide"] {
+  --content-max-width: clamp(880px, 88%, 1280px);
+}
+
 .document-wrapper {
   box-sizing: border-box;
   width: 100%;
-  max-width: 960px;
+  max-width: var(--content-max-width, clamp(680px, 68%, 960px));
   min-height: 100%;
   margin: 0 auto;
   padding: 56px 38px 120px 38px;
@@ -378,13 +394,13 @@ body.focus-mode .floating-toolbar-container {
   user-select: text;
   -webkit-user-select: text;
   --default-contextmenu: show;
-  transition: padding-top 0.2s ease;
+  transition: padding-top 0.2s ease, max-width 0.2s ease;
 }
 
 /* Keep centered reading column clear of the fixed 220px TOC sidebar (left/right: 36px) */
 @media (min-width: 1241px) {
-  body:not(.focus-mode) .document-wrapper {
-    max-width: min(960px, calc(100vw - 528px));
+  body:not(.focus-mode) .markdown-viewport[data-toc-open="true"] .document-wrapper {
+    max-width: min(var(--content-max-width, clamp(680px, 68%, 960px)), calc(100vw - 528px));
   }
 }
 

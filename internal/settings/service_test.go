@@ -42,6 +42,9 @@ func TestSettingsPersistence(t *testing.T) {
 	if initial.TocPosition != "left" {
 		t.Errorf("Expected default tocPosition left, got %s", initial.TocPosition)
 	}
+	if initial.ReadingWidth != ReadingWidthMedium {
+		t.Errorf("Expected default readingWidth %s, got %s", ReadingWidthMedium, initial.ReadingWidth)
+	}
 
 	// Verify file was created on disk
 	if _, statErr := os.Stat(targetPath); statErr != nil {
@@ -56,6 +59,7 @@ func TestSettingsPersistence(t *testing.T) {
 	updated.RestoreOpenTabs = false
 	updated.OpenTabs = []string{"/docs/readme.md", "/notes/spec.md"}
 	updated.MaxRecentFiles = 15
+	updated.ReadingWidth = ReadingWidthWide
 
 	if err := svc.SaveSettings(updated); err != nil {
 		t.Fatalf("SaveSettings failed: %v", err)
@@ -95,6 +99,9 @@ func TestSettingsPersistence(t *testing.T) {
 	}
 	if onDisk.MaxRecentFiles != 15 {
 		t.Errorf("Disk maxRecentFiles mismatch: expected 15, got %d", onDisk.MaxRecentFiles)
+	}
+	if onDisk.ReadingWidth != ReadingWidthWide {
+		t.Errorf("Disk readingWidth mismatch: expected %s, got %s", ReadingWidthWide, onDisk.ReadingWidth)
 	}
 
 	// 4. Reload from disk with new Service instance (simulating app restart)
@@ -310,6 +317,9 @@ func TestSettingsReset(t *testing.T) {
 	if defaults.TocPosition != "left" {
 		t.Errorf("Expected reset tocPosition to be left, got %s", defaults.TocPosition)
 	}
+	if defaults.ReadingWidth != ReadingWidthMedium {
+		t.Errorf("Expected reset readingWidth to be %s, got %s", ReadingWidthMedium, defaults.ReadingWidth)
+	}
 
 	// 3. Verify in-memory state
 	current := svc.GetSettings()
@@ -417,6 +427,34 @@ func TestSettingsNormalization(t *testing.T) {
 				TocPosition:      "right",
 			},
 		},
+		{
+			name: "Unknown readingWidth normalizes to medium",
+			input: SettingsDTO{
+				ReadingWidth: "ultra-wide",
+			},
+			expected: SettingsDTO{
+				SchemaVersion:    1,
+				Theme:            ThemeSystem,
+				DefaultDirection: DirectionAuto,
+				DefaultZoom:      1.0,
+				MaxRecentFiles:   10,
+				ReadingWidth:     ReadingWidthMedium,
+			},
+		},
+		{
+			name: "Valid readingWidth preserved",
+			input: SettingsDTO{
+				ReadingWidth: ReadingWidthWide,
+			},
+			expected: SettingsDTO{
+				SchemaVersion:    1,
+				Theme:            ThemeSystem,
+				DefaultDirection: DirectionAuto,
+				DefaultZoom:      1.0,
+				MaxRecentFiles:   10,
+				ReadingWidth:     ReadingWidthWide,
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -440,6 +478,9 @@ func TestSettingsNormalization(t *testing.T) {
 			}
 			if s.OpenTabs == nil {
 				t.Errorf("OpenTabs should not be nil")
+			}
+			if tc.expected.ReadingWidth != "" && s.ReadingWidth != tc.expected.ReadingWidth {
+				t.Errorf("ReadingWidth: expected %s, got %s", tc.expected.ReadingWidth, s.ReadingWidth)
 			}
 		})
 	}

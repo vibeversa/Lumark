@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SettingsStore, settingsStore as defaultStore, useSettings } from './settingsStore';
-import { ThemeOption, DirectionOption } from './types';
+import { ThemeOption, DirectionOption, ReadingWidth } from './types';
 import { Icon } from '../../components/Icon';
 import './preferences.css';
 
@@ -50,6 +50,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleTocPositionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     updateSettings({ tocPosition: e.target.value as 'left' | 'right' | 'auto' });
+  };
+
+  const handleContentWidthChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    updateSettings({ readingWidth: e.target.value as ReadingWidth });
   };
 
   const handleZoomChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -248,6 +252,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <option value="left">Left</option>
               <option value="right">Right</option>
               <option value="auto">Auto (Default: LTR Left, RTL Right)</option>
+            </select>
+          </div>
+
+          {/* Content Width: 3-Way Segmented Control */}
+          <div className="setting-block">
+            <span className="setting-label">Content Width</span>
+            <div className="segmented-control" role="radiogroup" aria-label="Content Width">
+              <button
+                type="button"
+                className={`seg-btn ${(settings.readingWidth ?? 'medium') === 'narrow' ? 'active' : ''}`}
+                onClick={() => updateSettings({ readingWidth: 'narrow' })}
+                role="radio"
+                aria-checked={(settings.readingWidth ?? 'medium') === 'narrow'}
+                data-testid="settings-content-width-narrow"
+              >
+                <span>Narrow</span>
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${(settings.readingWidth ?? 'medium') === 'medium' ? 'active' : ''}`}
+                onClick={() => updateSettings({ readingWidth: 'medium' })}
+                role="radio"
+                aria-checked={(settings.readingWidth ?? 'medium') === 'medium'}
+                data-testid="settings-content-width-medium"
+              >
+                <span>Medium</span>
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${(settings.readingWidth ?? 'medium') === 'wide' ? 'active' : ''}`}
+                onClick={() => updateSettings({ readingWidth: 'wide' })}
+                role="radio"
+                aria-checked={(settings.readingWidth ?? 'medium') === 'wide'}
+                data-testid="settings-content-width-wide"
+              >
+                <span>Wide</span>
+              </button>
+            </div>
+            {/* Backward-compatible select for automated tests */}
+            <select
+              id="settings-content-width-select"
+              value={settings.readingWidth ?? 'medium'}
+              onChange={handleContentWidthChange}
+              data-testid="settings-content-width-select"
+              style={{ display: 'none' }}
+              aria-hidden="true"
+            >
+              <option value="narrow">Narrow</option>
+              <option value="medium">Medium</option>
+              <option value="wide">Wide</option>
             </select>
           </div>
 

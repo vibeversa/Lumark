@@ -33,6 +33,7 @@ export class InMemorySettingsAdapter implements SettingsBackendAdapter {
       ...(stored || {}),
       openTabs: [...(stored?.openTabs || initial.openTabs || [])],
       tocPosition: stored?.tocPosition || initial.tocPosition || 'auto',
+      readingWidth: stored?.readingWidth || initial.readingWidth || 'medium',
     };
   }
 
@@ -88,6 +89,7 @@ export class SettingsStore {
       ...this.current,
       openTabs: [...(this.current.openTabs || [])],
       tocPosition: this.current.tocPosition || 'auto',
+      readingWidth: this.current.readingWidth || 'medium',
     };
   }
 

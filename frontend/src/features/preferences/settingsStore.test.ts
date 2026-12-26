@@ -53,3 +53,44 @@ describe('SettingsStore tocPosition setting', () => {
     expect(customStore.getSettings().tocPosition).toBe('right');
   });
 });
+
+describe('SettingsStore readingWidth setting', () => {
+  let adapter: InMemorySettingsAdapter;
+  let store: SettingsStore;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    adapter = new InMemorySettingsAdapter();
+    store = new SettingsStore(adapter);
+  });
+
+  it('defaults readingWidth to medium', () => {
+    expect(DEFAULT_APP_SETTINGS.readingWidth).toBe('medium');
+    expect(store.getSettings().readingWidth).toBe('medium');
+  });
+
+  it('updates readingWidth and notifies listeners', async () => {
+    let notifiedWidth = '';
+    const unsubscribe = store.subscribe((s) => {
+      notifiedWidth = s.readingWidth || '';
+    });
+
+    await store.updateSettings({ readingWidth: 'narrow' });
+    expect(store.getSettings().readingWidth).toBe('narrow');
+    expect(notifiedWidth).toBe('narrow');
+
+    await store.updateSettings({ readingWidth: 'wide' });
+    expect(store.getSettings().readingWidth).toBe('wide');
+    expect(notifiedWidth).toBe('wide');
+
+    unsubscribe();
+  });
+
+  it('resets readingWidth back to medium upon resetSettings', async () => {
+    await store.updateSettings({ readingWidth: 'wide' });
+    expect(store.getSettings().readingWidth).toBe('wide');
+
+    await store.resetSettings();
+    expect(store.getSettings().readingWidth).toBe('medium');
+  });
+});

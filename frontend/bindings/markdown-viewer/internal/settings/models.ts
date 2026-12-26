@@ -16,4 +16,5 @@ export interface SettingsDTO {
     "maxRecentFiles": number;
     "showToc"?: boolean | null;
     "tocPosition"?: string;
+    "readingWidth"?: string;
 }

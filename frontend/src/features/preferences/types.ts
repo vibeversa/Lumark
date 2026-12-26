@@ -4,6 +4,7 @@ import { DirectionPreference } from '../direction/directionPreferences';
 export type ThemeOption = ThemePreference;
 export type DirectionOption = DirectionPreference;
 export type TocPosition = 'left' | 'right' | 'auto';
+export type ReadingWidth = 'narrow' | 'medium' | 'wide';
 
 export interface AppSettings {
   schemaVersion: number;
@@ -16,6 +17,7 @@ export interface AppSettings {
   showToc?: boolean;
   showTableOfContents?: boolean;
   tocPosition?: TocPosition;
+  readingWidth?: ReadingWidth;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -29,4 +31,5 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showToc: true,
   showTableOfContents: true,
   tocPosition: 'auto',
+  readingWidth: 'medium',
 };

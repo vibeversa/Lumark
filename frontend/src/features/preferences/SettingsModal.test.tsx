@@ -104,6 +104,31 @@ describe('SettingsModal Component', () => {
     });
   });
 
+  it('updates content width setting via segmented control', async () => {
+    render(<SettingsModal isOpen={true} onClose={vi.fn()} store={store} />);
+
+    const narrowBtn = screen.getByTestId('settings-content-width-narrow');
+    fireEvent.click(narrowBtn);
+
+    await waitFor(() => {
+      expect(store.getSettings().readingWidth).toBe('narrow');
+    });
+
+    const wideBtn = screen.getByTestId('settings-content-width-wide');
+    fireEvent.click(wideBtn);
+
+    await waitFor(() => {
+      expect(store.getSettings().readingWidth).toBe('wide');
+    });
+
+    const mediumBtn = screen.getByTestId('settings-content-width-medium');
+    fireEvent.click(mediumBtn);
+
+    await waitFor(() => {
+      expect(store.getSettings().readingWidth).toBe('medium');
+    });
+  });
+
   it('updates zoom setting and synchronizes with zoomController', async () => {
     render(<SettingsModal isOpen={true} onClose={vi.fn()} store={store} />);
 

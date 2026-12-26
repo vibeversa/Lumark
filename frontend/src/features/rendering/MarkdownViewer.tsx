@@ -428,6 +428,11 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   const resolvedScrollbarPosition: 'left' | 'right' =
     resolvedTocPosition === 'left' ? 'right' : 'left';
 
+  const resolvedContentWidth: 'narrow' | 'medium' | 'wide' =
+    settings.readingWidth === 'narrow' || settings.readingWidth === 'wide'
+      ? settings.readingWidth
+      : 'medium';
+
   const handleViewportWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (
       contentRef.current &&
@@ -443,6 +448,8 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
       ref={viewportRef}
       className={`markdown-viewport ${className}`.trim()}
       data-testid="markdown-viewport"
+      data-content-width={resolvedContentWidth}
+      data-toc-open={isTocOpen ? 'true' : 'false'}
       onWheel={handleViewportWheel}
     >
       {Boolean(filename || filePath) && (

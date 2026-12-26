@@ -236,4 +236,39 @@ Architecture details.
     expect(status).not.toHaveTextContent('tabs open');
     expect(status).not.toHaveTextContent('Markdown');
   });
+
+  it('applies data-content-width and data-toc-open attributes on markdown-viewport', async () => {
+    const { rerender } = render(
+      <MarkdownViewer
+        document={{
+          filename: 'doc.md',
+          filePath: '/path/to/doc.md',
+          content: sampleMarkdown,
+        }}
+        showToc={true}
+      />
+    );
+
+    const viewport = screen.getByTestId('markdown-viewport');
+    expect(viewport).toHaveAttribute('data-content-width', 'medium');
+    expect(viewport).toHaveAttribute('data-toc-open', 'true');
+
+    await act(async () => {
+      await settingsStore.updateSettings({ readingWidth: 'wide' });
+    });
+
+    rerender(
+      <MarkdownViewer
+        document={{
+          filename: 'doc.md',
+          filePath: '/path/to/doc.md',
+          content: sampleMarkdown,
+        }}
+        showToc={false}
+      />
+    );
+
+    expect(viewport).toHaveAttribute('data-content-width', 'wide');
+    expect(viewport).toHaveAttribute('data-toc-open', 'false');
+  });
 });
