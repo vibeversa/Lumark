@@ -322,6 +322,96 @@ Single word: سلام.
       expect(container.querySelector('#fa-table')?.getAttribute('dir')).toBe('rtl');
       expect(container.querySelector('#en-table')?.getAttribute('dir')).toBe('ltr');
     });
+
+    it('never sets auto dir on <th>/<td> and isolates opposite-direction cells with <bdi>', () => {
+      const container = document.createElement('div');
+      container.innerHTML = `
+        <div class="table-wrapper" id="tw">
+          <table id="mixed-fa-table">
+            <thead>
+              <tr>
+                <th id="h-fa">عملیات</th>
+                <th id="h-en1">Local Admin</th>
+                <th id="h-en2">Online Admin</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td id="c-fa">خواندن محتوا</td>
+                <td id="c-en">Filesystem</td>
+                <td id="c-mixed-fa">ایجاد Commit</td>
+              </tr>
+              <tr>
+                <td id="c-en-row">Affiliate Programs</td>
+                <td id="c-code"><code>content/articles/</code></td>
+                <td id="c-mixed-rtl">Astro + React در صورت نیاز</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      applyDominanceDirection(container, 'rtl');
+
+      const table = container.querySelector('#mixed-fa-table') as HTMLElement;
+      expect(table.getAttribute('dir')).toBe('rtl');
+
+      const wrapper = container.querySelector('#tw') as HTMLElement;
+      expect(wrapper.getAttribute('dir')).toBe('rtl');
+
+      // No auto dir attribute on any th/td so column alignment stays consistent
+      table.querySelectorAll('th, td').forEach((cell) => {
+        expect(cell.getAttribute('dir')).toBeNull();
+      });
+
+      // Opposite-direction header & cell text wrapped in <bdi dir="ltr">
+      const hEn1 = container.querySelector('#h-en1') as HTMLElement;
+      expect(hEn1.querySelector('bdi[dir="ltr"]')?.textContent).toBe('Local Admin');
+
+      const cEn = container.querySelector('#c-en') as HTMLElement;
+      expect(cEn.querySelector('bdi[dir="ltr"]')?.textContent).toBe('Filesystem');
+
+      const cEnRow = container.querySelector('#c-en-row') as HTMLElement;
+      expect(cEnRow.querySelector('bdi[dir="ltr"]')?.textContent).toBe('Affiliate Programs');
+
+      // Mixed RTL-dominant cells (>=30% Persian words) stay RTL (no ltr <bdi> wrapper)
+      const cMixedFa = container.querySelector('#c-mixed-fa') as HTMLElement;
+      expect(cMixedFa.querySelector('bdi[dir="ltr"]')).toBeNull();
+
+      const cMixedRtl = container.querySelector('#c-mixed-rtl') as HTMLElement;
+      expect(cMixedRtl.querySelector('bdi[dir="ltr"]')).toBeNull();
+    });
+
+    it('maps GFM :--- and ---: to logical start/end inside RTL tables', () => {
+      const container = document.createElement('div');
+      container.innerHTML = `
+        <table id="rtl-aligned">
+          <thead>
+            <tr>
+              <th id="th-start" style="text-align: left;">قابلیت</th>
+              <th id="th-center" style="text-align: center;">وضعیت</th>
+              <th id="th-end" style="text-align: right;">توضیح</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td id="td-start" style="text-align: left;">SQLite / Database</td>
+              <td id="td-center" style="text-align: center;">OK</td>
+              <td id="td-end" style="text-align: right;">حذف از معماری</td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+
+      applyDominanceDirection(container, 'rtl');
+
+      expect(container.querySelector('#rtl-aligned')?.getAttribute('dir')).toBe('rtl');
+      expect((container.querySelector('#th-start') as HTMLElement).style.textAlign).toBe('start');
+      expect((container.querySelector('#th-center') as HTMLElement).style.textAlign).toBe('center');
+      expect((container.querySelector('#th-end') as HTMLElement).style.textAlign).toBe('end');
+      expect((container.querySelector('#td-start') as HTMLElement).style.textAlign).toBe('start');
+      expect((container.querySelector('#td-end') as HTMLElement).style.textAlign).toBe('end');
+    });
   });
 
   describe('8. CSS Rules for Task Lists, Inline Code, Explicit Overrides, and Tables', () => {

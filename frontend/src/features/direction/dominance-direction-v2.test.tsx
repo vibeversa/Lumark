@@ -103,18 +103,20 @@ describe('Dominance-Based Bidi Alignment Suite (v2)', () => {
       expect(bq.getAttribute('dir')).toBe('rtl');
       expect(bq.style.textAlign).toBe('right');
 
-      // Table cells & headers get own content direction
+      // Table cells & headers keep no auto dir attribute; opposite-direction content uses <bdi>
       const th1 = container.querySelector('#th1') as HTMLElement;
-      expect(th1.getAttribute('dir')).toBe('rtl');
+      expect(th1.getAttribute('dir')).toBeNull();
 
       const th2 = container.querySelector('#th2') as HTMLElement;
-      expect(th2.getAttribute('dir')).toBe('ltr');
+      expect(th2.getAttribute('dir')).toBeNull();
+      expect(th2.querySelector('bdi[dir="ltr"]')).not.toBeNull();
 
       const td1 = container.querySelector('#td1') as HTMLElement;
-      expect(td1.getAttribute('dir')).toBe('rtl');
+      expect(td1.getAttribute('dir')).toBeNull();
 
       const td2 = container.querySelector('#td2') as HTMLElement;
-      expect(td2.getAttribute('dir')).toBe('ltr');
+      expect(td2.getAttribute('dir')).toBeNull();
+      expect(td2.querySelector('bdi[dir="ltr"]')).not.toBeNull();
     });
 
     it('strictly excludes <pre> and <code> elements, preserving dir="ltr"', () => {

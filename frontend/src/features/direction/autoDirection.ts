@@ -477,15 +477,53 @@ export function applyDominanceDirection(
       const tableDir = resolveTableDirection(el, docDefaultDir);
       el.setAttribute('dir', tableDir);
       el.setAttribute('data-bidi-auto', 'true');
+      const wrapper = el.parentElement;
+      if (wrapper?.classList.contains('table-wrapper') && !isExplicitAuthorDir(wrapper)) {
+        wrapper.setAttribute('dir', tableDir);
+        wrapper.setAttribute('data-bidi-auto', 'true');
+      }
       return;
     }
 
     // 4. Table cells (<td>, <th>)
+    // Never place auto `dir` on <th>/<td> (that breaks consistent column alignment).
+    // Inherit column/table alignment from <table> and isolate opposite-direction content with <bdi>.
     if (tag === 'td' || tag === 'th') {
-      const text = getBlockProseText(el);
-      const cellDir = getTextDirection(text, docDefaultDir, tag);
-      el.setAttribute('dir', cellDir);
-      el.setAttribute('data-bidi-auto', 'true');
+      if (el.hasAttribute('dir')) {
+        el.removeAttribute('dir');
+        el.removeAttribute('data-bidi-auto');
+      }
+
+      const tableEl = el.closest('table') as HTMLElement | null;
+      const tableDirAttr = tableEl?.getAttribute('dir');
+      const tableDir: Direction =
+        tableDirAttr === 'rtl' || tableDirAttr === 'ltr' ? tableDirAttr : docDefaultDir;
+
+      // Per UX bidi rules, GFM :--- / ---: mean logical start/end inside RTL tables.
+      if (tableDir === 'rtl' && !el.hasAttribute('data-align-mapped')) {
+        const inlineAlign = el.style.textAlign;
+        if (inlineAlign === 'left') {
+          el.style.textAlign = 'start';
+          el.setAttribute('data-align-mapped', 'true');
+        } else if (inlineAlign === 'right') {
+          el.style.textAlign = 'end';
+          el.setAttribute('data-align-mapped', 'true');
+        }
+      }
+
+      const cellText = stripNonProseTokens(getBlockProseText(el));
+      const rtlChars = (cellText.match(ARABIC_PERSIAN_UNICODE_REGEX) || []).length;
+      const ltrChars = (cellText.match(LTR_LATIN_ALPHABET_REGEX) || []).length;
+      if (rtlChars > 0 || ltrChars > 0) {
+        const cellDir = getTextDirection(cellText, tableDir, tag);
+        if (cellDir !== tableDir) {
+          wrapLiInlineContent(el, cellDir);
+        } else {
+          unwrapBdiWrapper(el);
+        }
+      } else {
+        unwrapBdiWrapper(el);
+      }
       return;
     }
 

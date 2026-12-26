@@ -535,16 +535,7 @@ body.focus-mode .markdown-content {
   text-align: start;
 }
 
-/* RTL table header & cell alignment */
-.markdown-content th[dir="rtl"],
-.markdown-content td[dir="rtl"] {
-  text-align: right;
-}
-
-.markdown-content th[dir="ltr"],
-.markdown-content td[dir="ltr"] {
-  text-align: left;
-}
+/* Table cells inherit column/table alignment; opposite-direction text is isolated via <bdi> */
 
 /* Headings */
 h1,
@@ -1128,11 +1119,12 @@ body.theme-dark .shiki span,
 .markdown-content td {
   padding: 10px 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.05);
+  text-align: start;
 }
 
 .markdown-content tr> :last-child {
-  border-right: none;
+  border-inline-end: none;
 }
 
 .markdown-content th {
@@ -1669,7 +1661,7 @@ body.theme-dark .shiki span,
 [data-theme="light"] .markdown-content td,
 .theme-light .markdown-content td {
   border-bottom-color: var(--border-subtle, #e2e8f0);
-  border-right-color: var(--border-subtle, #e2e8f0);
+  border-inline-end-color: var(--border-subtle, #e2e8f0);
   color: var(--text-primary, #0f172a);
 }
 
