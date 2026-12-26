@@ -43,14 +43,6 @@ const DocumentTabRenderer = React.memo<DocumentTabRendererProps>(({ tab, onOpenD
             margin: '16px auto 0',
             maxWidth: '920px',
             width: 'min(920px, 100%)',
-            padding: '12px 16px',
-            borderRadius: '6px',
-            background: 'rgba(239, 68, 68, 0.15)',
-            border: '1px solid rgba(239, 68, 68, 0.4)',
-            color: '#fca5a5',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
             boxSizing: 'border-box',
           }}
         >
