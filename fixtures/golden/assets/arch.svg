@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 150" width="480" height="150" role="img" aria-label="Architecture Diagram">
+  <rect width="480" height="150" rx="10" fill="#1e293b"/>
+  <rect x="20" y="35" width="120" height="80" rx="8" fill="#0ea5e9" fill-opacity="0.2" stroke="#38bdf8" stroke-width="2"/>
+  <text x="80" y="79" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">Markdown</text>
+  <line x1="140" y1="75" x2="176" y2="75" stroke="#94a3b8" stroke-width="2"/>
+  <polygon points="176,70 186,75 176,80" fill="#94a3b8"/>
+  <rect x="186" y="35" width="108" height="80" rx="8" fill="#8b5cf6" fill-opacity="0.2" stroke="#a78bfa" stroke-width="2"/>
+  <text x="240" y="79" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">Sanitizer</text>
+  <line x1="294" y1="75" x2="330" y2="75" stroke="#94a3b8" stroke-width="2"/>
+  <polygon points="330,70 340,75 330,80" fill="#94a3b8"/>
+  <rect x="340" y="35" width="120" height="80" rx="8" fill="#10b981" fill-opacity="0.2" stroke="#34d399" stroke-width="2"/>
+  <text x="400" y="79" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">DOM View</text>
+</svg>

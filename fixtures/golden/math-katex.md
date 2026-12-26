@@ -62,3 +62,40 @@ Math formulas embedded within Persian RTL text:
 $$
 g(x) = \frac{1}{\sigma \sqrt{2\pi}} e^{-\frac{1}{2}\left(\frac{x-\mu}{\sigma}\right)^2}
 $$
+
+## 7. Extended LaTeX Environments and Escaped Dollars
+
+Aligned multi-line derivation:
+
+$$
+\begin{aligned}
+(a + b)^2 &= (a + b)(a + b) \\
+          &= a^2 + 2ab + b^2
+\end{aligned}
+$$
+
+Piecewise function using `cases`:
+
+$$
+f(n) = \begin{cases}
+n / 2 & \text{if } n \text{ is even} \\
+3n + 1 & \text{if } n \text{ is odd}
+\end{cases}
+$$
+
+Determinant matrix and limit notation:
+
+$$
+\lim_{x \to 0} \frac{\sin x}{x} = 1, \qquad
+\det \begin{vmatrix} a & b \\ c & d \end{vmatrix} = ad - bc
+$$
+
+Set theory, logic, and Greek symbols inline: $\forall x \in \mathbb{R},\; x^2 \ge 0$ and $\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$.
+
+Escaped dollar signs in prose must render literally: \$HOME, \$PATH, and "price is \$42".
+
+Dollar signs inside inline code (`$x = 1$`) or fenced code blocks must never be parsed as math:
+
+```bash
+echo "Total cost: $10 + $20"
+```
