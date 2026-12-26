@@ -173,6 +173,16 @@ body.focus-mode .floating-toolbar-container {
   color: var(--accent-teal);
 }
 
+.floating-pill .doc-copy-source-btn.copied {
+  background-color: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.floating-pill .doc-copy-source-btn.error {
+  background-color: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
 .pill-icon-btn:disabled,
 .floating-pill .pill-icon-btn:disabled,
 .floating-pill .doc-theme-toggle-btn:disabled,
@@ -1593,6 +1603,18 @@ body.theme-dark .shiki span,
 .theme-light .floating-pill .doc-search-toggle-btn.active {
   background: var(--accent-teal-soft) !important;
   color: var(--accent-teal) !important;
+}
+
+[data-theme="light"] .floating-pill .doc-copy-source-btn.copied,
+.theme-light .floating-pill .doc-copy-source-btn.copied {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #059669 !important;
+}
+
+[data-theme="light"] .floating-pill .doc-copy-source-btn.error,
+.theme-light .floating-pill .doc-copy-source-btn.error {
+  background: rgba(239, 68, 68, 0.2) !important;
+  color: #dc2626 !important;
 }
 
 [data-theme="light"] .markdown-content,

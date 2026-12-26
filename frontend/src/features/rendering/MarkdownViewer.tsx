@@ -21,6 +21,7 @@ import { Heading } from './components/Heading';
 import { MarkdownImage } from './components/MarkdownImage';
 import { MarkdownLink } from './components/MarkdownLink';
 import { MermaidBlock } from './components/MermaidBlock';
+import { copyToClipboard } from './clipboard';
 import { SlugTracker, SlugContext } from './utils/slugify';
 import { TableOfContents } from '../navigation/TableOfContents';
 import { useTableOfContents } from '../navigation/useTableOfContents';
@@ -386,6 +387,33 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
     }
   }, []);
 
+  const [copySourceStatus, setCopySourceStatus] = React.useState<'idle' | 'copied' | 'error'>('idle');
+  const copySourceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (copySourceTimerRef.current) {
+        clearTimeout(copySourceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopySource = React.useCallback(async () => {
+    try {
+      await copyToClipboard(rawMarkdown);
+      setCopySourceStatus('copied');
+    } catch {
+      setCopySourceStatus('error');
+    }
+
+    if (copySourceTimerRef.current) {
+      clearTimeout(copySourceTimerRef.current);
+    }
+    copySourceTimerRef.current = setTimeout(() => {
+      setCopySourceStatus('idle');
+    }, 2000);
+  }, [rawMarkdown]);
+
   const slugTracker = React.useMemo(() => new SlugTracker(), [content]);
 
   const viewportRef = React.useRef<HTMLDivElement | null>(null);
@@ -512,6 +540,47 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
               data-testid="doc-toc-toggle"
             >
               <Icon name="outline" size={14} strokeWidth={1.9} />
+            </button>
+
+            <button
+              type="button"
+              className={`pill-icon-btn doc-copy-source-btn ${
+                copySourceStatus === 'copied'
+                  ? 'copied'
+                  : copySourceStatus === 'error'
+                    ? 'error'
+                    : ''
+              }`}
+              id="copySourceBtn"
+              onClick={handleCopySource}
+              disabled={!rawMarkdown}
+              aria-label={
+                copySourceStatus === 'copied'
+                  ? 'Source Markdown copied to clipboard'
+                  : copySourceStatus === 'error'
+                    ? 'Failed to copy source Markdown'
+                    : 'Copy source Markdown'
+              }
+              title={
+                copySourceStatus === 'copied'
+                  ? 'Copied!'
+                  : copySourceStatus === 'error'
+                    ? 'Failed to copy'
+                    : 'Copy source Markdown'
+              }
+              data-testid="doc-copy-source-btn"
+            >
+              <Icon
+                name={
+                  copySourceStatus === 'copied'
+                    ? 'check'
+                    : copySourceStatus === 'error'
+                      ? 'close'
+                      : 'copy'
+                }
+                size={14}
+                strokeWidth={copySourceStatus === 'idle' ? 1.9 : 2.3}
+              />
             </button>
 
             <button

@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MarkdownViewer } from './MarkdownViewer';
 import { settingsStore } from '../preferences/settingsStore';
 import { AppShell } from '../shell/AppShell';
 import { TabStore } from '../tabs/tabStore';
+import * as clipboard from './clipboard';
 
 describe('Step 3: Layout, TOC & Scrollbar Refactoring Integration Tests', () => {
   beforeEach(async () => {
@@ -159,11 +160,59 @@ Architecture details.
     expect(screen.queryByTestId('pill-breadcrumb')).not.toBeInTheDocument();
     expect(screen.queryByTestId('doc-print-btn')).not.toBeInTheDocument();
 
-    // Zoom, Search, Outline, Focus must be present
+    // Zoom, Search, Outline, Copy Source, Focus must be present
     expect(screen.getByTestId('doc-zoom-controls')).toBeInTheDocument();
     expect(screen.getByTestId('doc-search-toggle')).toBeInTheDocument();
     expect(screen.getByTestId('doc-toc-toggle')).toBeInTheDocument();
+    expect(screen.getByTestId('doc-copy-source-btn')).toBeInTheDocument();
     expect(screen.getByTestId('doc-focus-toggle')).toBeInTheDocument();
+  });
+
+  it('copies raw markdown source text with syntax (not rendered HTML) from the floating toolbar', async () => {
+    const copySpy = vi.spyOn(clipboard, 'copyToClipboard').mockResolvedValue(undefined);
+    const markdownWithSyntax = '# Title\n\n**Bold** and `code` with $100 and $200.';
+
+    render(
+      <MarkdownViewer
+        document={{
+          filename: 'doc.md',
+          filePath: '/path/to/doc.md',
+          content: markdownWithSyntax,
+        }}
+      />
+    );
+
+    const copyBtn = screen.getByTestId('doc-copy-source-btn');
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(copySpy).toHaveBeenCalledTimes(1);
+      expect(copySpy).toHaveBeenCalledWith(markdownWithSyntax);
+      expect(copyBtn).toHaveClass('copied');
+      expect(copyBtn).toHaveAttribute('aria-label', 'Source Markdown copied to clipboard');
+    });
+  });
+
+  it('shows error state when copying source markdown fails', async () => {
+    vi.spyOn(clipboard, 'copyToClipboard').mockRejectedValue(new Error('Clipboard unavailable'));
+
+    render(
+      <MarkdownViewer
+        document={{
+          filename: 'doc.md',
+          filePath: '/path/to/doc.md',
+          content: '# Title',
+        }}
+      />
+    );
+
+    const copyBtn = screen.getByTestId('doc-copy-source-btn');
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(copyBtn).toHaveClass('error');
+      expect(copyBtn).toHaveAttribute('aria-label', 'Failed to copy source Markdown');
+    });
   });
 
   it('renders status bar with file path on the left and reading time on the right, without tabs count or Markdown text', () => {
