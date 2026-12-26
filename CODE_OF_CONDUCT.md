@@ -59,7 +59,7 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the maintainers through a private advisory on [GitHub Security Advisories](https://github.com/yahya-mehrabani/Lumark/security/advisories/new).
+reported to the maintainers through a private advisory on [GitHub Security Advisories](https://github.com/vibeversa/Lumark/security/advisories/new).
 
 <!-- TODO: Configure dedicated community conduct contact email once available (e.g., conduct@lumark.app) -->
 

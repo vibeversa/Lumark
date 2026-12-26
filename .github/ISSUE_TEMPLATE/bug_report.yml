@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thank you for reporting an issue! Please check existing issues before submitting.
-        If you are reporting a security vulnerability, please submit a private advisory via [GitHub Security](https://github.com/yahya-mehrabani/Lumark/security/advisories/new) instead.
+        If you are reporting a security vulnerability, please submit a private advisory via [GitHub Security](https://github.com/vibeversa/Lumark/security/advisories/new) instead.
 
   - type: dropdown
     id: os

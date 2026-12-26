@@ -20,7 +20,7 @@ Only the latest release receive security patches and updates.
 To report a vulnerability responsibly:
 
 1. **Preferred Channel — GitHub Private Vulnerability Reporting:**
-   Open a private advisory via [GitHub Security Advisories](https://github.com/yahya-mehrabani/Lumark/security/advisories/new).
+   Open a private advisory via [GitHub Security Advisories](https://github.com/vibeversa/Lumark/security/advisories/new).
    This creates a confidential space where we can discuss the issue, coordinate a patch, and publish a CVE if applicable.
 
 2. **What to Include:**

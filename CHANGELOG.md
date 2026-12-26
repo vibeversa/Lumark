@@ -7,48 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.1.0] - 2026-12-26
 
-### Changed
-- Release asset filenames are now lowercase (e.g. lumark_<version>_windows_amd64_setup.exe).
-
-## [0.1.0] - 2026-10-26
+Initial public release of Lumark, an offline-first, cross-platform desktop Markdown reader with first-class bidirectional (RTL/LTR) support.
 
 ### Added
-- **Core Native Application & Lifecycle (Phase 1 & 2):**
-  - Go backend with Wails v3 (`v3.0.0-beta.34`) and React 18 TypeScript frontend.
-  - Native document loading service with UTF-8 normalization, BOM stripping, and 20 MiB safety boundary.
-  - Local single-instance IPC coordinator with CLI argument forwarding and working directory preservation.
-  - Multi-document tab management with state persistence and duplicate document focusing.
-  - System file picker dialog and drag-and-drop zone.
-- **Rendering Engine (Phase 3 & 4):**
-  - CommonMark and GitHub Flavored Markdown (GFM tables, strikethrough, task lists, autolinks).
-  - Shiki syntax highlighting with dual themes and exact copy-to-clipboard action.
-  - KaTeX math formula rendering with bundled local WOFF2 fonts and currency dollar avoidance.
-  - Mermaid diagram rendering with isolated error fallback.
-  - Local asset resolver with relative directory sandboxing and missing image fallbacks.
-  - Stable heading anchor slug generation with disambiguation and heading navigation.
-- **Bidirectional Text Support (Phase 4):**
-  - Automatic direction engine with first strong character detection (`dir="auto"`).
-  - Explicit HTML `dir` attribute and scoped CSS direction precedence engine.
-  - User direction preference setting and non-prose LTR isolation for code, math, and diagrams.
-- **Reading Experience & Durability (Phase 5):**
-  - Interactive Table of Contents sidebar with active heading highlight.
-  - In-document text search with match counts, active cycling, and highlight cleanup.
-  - Viewport zoom controls (50% to 300%) with Ctrl+0/Ctrl+=/Ctrl+- shortcuts and print styling.
-  - Light, Dark, and System theme switching with CSS variables.
-  - Versioned local settings service (`~/.config/markdown-viewer/settings.json`) with atomic writes and schema recovery.
-  - Recent files tracking (up to 20 files) and startup tab restoration.
-  - Debounced file watcher service for live document reloads.
-- **Packaging, Platform Integration & Hardening (Phase 6):**
-  - Linux Debian package (`.deb`) with maintainer scripts (`postinst`, `postrm`), FreeDesktop 1.5 `.desktop` launcher (`%F`), and scalable SVG icon.
-  - Linux portable `.AppDir` bundle pipeline.
-  - Windows NSIS installer script (`packaging/windows/installer.nsi`) and application manifest.
-  - macOS application bundle (`packaging/darwin/Info.plist`), UTIs, and code signing documentation.
-  - Automated 10-point file association matrix test suite (`scripts/test-association-matrix.sh`) — 10/10 passed.
-  - Performance benchmark suite (`scripts/benchmark.sh`) validating PRD §12.1 targets (< 2.5s cold start, 2.2ms 1 MiB read, 7.2ms 5 MiB read, bounded memory).
-  - Offline integrity test suite (`scripts/test-offline.sh`) verifying zero external network calls.
-  - 18-point Release Acceptance Checklist verified and established in `docs/release-checklist.md`.
+- **Desktop Application & File Integration:**
+  - Native Windows, macOS, and Linux desktop application built with Go and Wails v3.
+  - Multi-document tabs with session restoration on startup and duplicate-file focusing.
+  - Single-instance window routing for files opened from the OS or command line.
+  - System file picker dialog, drag-and-drop opening, and `.md`/`.markdown` file associations.
+  - Recent files menu and list (up to 20 files), system tray icon, and global keyboard shortcuts (`Ctrl/Cmd+O`, `T`, `N`, `W`, `H`, `R`, `,`, `F`, `L`, `P`, `=`, `-`, `0`, `F3`, `Esc`).
+  - Live document reload when files change on disk.
+- **Markdown Rendering:**
+  - CommonMark and GitHub Flavored Markdown (tables, strikethrough, task lists, autolinks).
+  - Syntax-highlighted code blocks via Shiki with light/dark themes and a copy button.
+  - Offline LaTeX math rendering via KaTeX with bundled local WOFF2 fonts and per-unit currency handling.
+  - Mermaid diagram rendering with isolated error fallbacks.
+  - Scoped local image loading relative to the open document, with missing-image fallbacks.
+  - Stable heading anchor links and copy source Markdown button in the viewer toolbar.
+  - Sanitization of HTML, CSS, and SVG content for safe local rendering with no external network requests or telemetry.
+- **Bidirectional (RTL/LTR) Support:**
+  - Automatic block-level direction detection for Persian, Arabic, and Hebrew, including dominance-based detection for mixed-language paragraphs.
+  - Respect for explicit HTML `dir` attributes, scoped CSS direction rules, and user direction preferences.
+  - Table column alignment and `<bdi>` isolation for mixed-direction table cells.
+  - Non-prose LTR isolation so code blocks, math formulas, and diagrams remain left-to-right.
+  - RTL-aware search bar layout and input direction.
+- **Reading Experience & Preferences:**
+  - Interactive Table of Contents sidebar with active heading tracking.
+  - In-document search with cross-node matching, match counter, case sensitivity toggle, and CSS Custom Highlight API highlighting.
+  - Viewport zoom controls (50%–250%) and print styling.
+  - Light, Dark, and System themes.
+  - Wider responsive reading column with a configurable reading width preference.
+  - Persistent local settings (`settings.json`) with atomic writes and schema recovery.
+- **Packaging & Distribution:**
+  - Lowercase release asset naming (e.g. `lumark_0.1.0_windows_amd64_setup.exe`).
+  - Windows NSIS installer (`.exe`) with file association icons and registry integration.
+  - macOS Universal disk image (`.dmg`) and portable `.zip` bundle.
+  - Linux `.deb`, `.AppImage`, `.rpm`, and portable `.tar.gz` packages with `SHA256SUMS.txt` checksums.
 
-[Unreleased]: https://github.com/yahya-mehrabani/Lumark/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/yahya-mehrabani/Lumark/releases/tag/v0.1.0
+[0.1.0]: https://github.com/vibeversa/Lumark/releases/tag/v0.1.0

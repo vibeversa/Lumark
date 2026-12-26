@@ -12,4 +12,4 @@ Description: Lumark - Fast, cross-platform Markdown reader desktop application
  A local-first, standalone desktop Markdown reader built with Wails and Go.
  Features CommonMark and GitHub Flavored Markdown rendering, offline KaTeX math,
  Mermaid diagrams, bidirectional RTL/LTR layout, and secure local asset isolation.
-Homepage: https://github.com/personal/lumark
+Homepage: https://github.com/vibeversa/Lumark

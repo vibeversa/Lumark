@@ -124,7 +124,7 @@ Pushing the `v*` tag triggers `.github/workflows/release.yml`, which executes:
 
 ### Step 4: Post-Release Verification
 After CI completes:
-1. Navigate to the GitHub Releases page: `https://github.com/yahya-mehrabani/Lumark/releases/tag/vX.Y.Z`.
+1. Navigate to the GitHub Releases page: `https://github.com/vibeversa/Lumark/releases/tag/vX.Y.Z`.
 2. Confirm all 7 platform assets and `SHA256SUMS.txt` are attached.
 3. Download `SHA256SUMS.txt` and verify hashes against downloaded packages.
 4. If release notes markdown needs minor wording adjustments, update in-place with `gh release edit`:

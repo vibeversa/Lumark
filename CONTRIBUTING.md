@@ -44,7 +44,7 @@ For detailed architecture and requirements, see [`docs/architecture/OVERVIEW.md`
 
 ```bash
 # Clone the repository
-git clone https://github.com/yahya-mehrabani/Lumark.git
+git clone https://github.com/vibeversa/Lumark.git
 cd Lumark
 
 # Install frontend dependencies
@@ -60,7 +60,7 @@ wails3 version
 
 ### Running in Development Mode
 
-Run the Wails live development server with hot-module reloading:
+Run the full desktop app in Wails live development mode (backend + frontend with hot reload):
 ```bash
 npm run dev
 # or
@@ -89,6 +89,22 @@ npm run test:offline
 
 # Rendering latency & memory benchmark suite
 npm run benchmark
+```
+
+### Packaging
+
+```bash
+# Debian package
+npm run build:deb
+
+# AppImage
+npm run build:appimage
+
+# macOS package
+task darwin:package APP_NAME=Lumark
+
+# Windows build
+wails3 build
 ```
 
 ---
