@@ -33,13 +33,23 @@ describe('Viewport Scroll Container Layout Verification', () => {
       expect(contentBlock).not.toMatch(/max-width:\s*700px;/);
     });
 
-    it('ensures .document-wrapper remains centered with max-width: 700px and margin: 0 auto', () => {
+    it('ensures .document-wrapper remains centered with wider responsive max-width and margin: 0 auto', () => {
       const wrapperRuleMatch = markdownCss.match(/\.document-wrapper\s*\{([^}]+)\}/);
       expect(wrapperRuleMatch).not.toBeNull();
       const wrapperBlock = wrapperRuleMatch![1];
 
-      expect(wrapperBlock).toMatch(/max-width:\s*700px;/);
+      expect(wrapperBlock).toMatch(/max-width:\s*960px;/);
       expect(wrapperBlock).toMatch(/margin:\s*0\s+auto;/);
+
+      // Keeps reading column clear of the fixed TOC sidebar above the 1240px breakpoint
+      expect(markdownCss).toMatch(
+        /@media\s*\(min-width:\s*1241px\)\s*\{[\s\S]*?body:not\(\.focus-mode\)\s+\.document-wrapper\s*\{[^}]*max-width:\s*min\(960px,\s*calc\(100vw\s*-\s*528px\)\);/
+      );
+
+      // Reduces side padding on narrow viewports
+      expect(markdownCss).toMatch(
+        /@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.document-wrapper\s*\{[^}]*padding:\s*40px\s+20px\s+96px\s+20px;/
+      );
     });
   });
 

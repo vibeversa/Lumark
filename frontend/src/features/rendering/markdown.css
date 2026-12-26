@@ -354,7 +354,7 @@ body.focus-mode .floating-toolbar-container {
 .document-wrapper {
   box-sizing: border-box;
   width: 100%;
-  max-width: 700px;
+  max-width: 960px;
   min-height: 100%;
   margin: 0 auto;
   padding: 56px 38px 120px 38px;
@@ -369,6 +369,20 @@ body.focus-mode .floating-toolbar-container {
   -webkit-user-select: text;
   --default-contextmenu: show;
   transition: padding-top 0.2s ease;
+}
+
+/* Keep centered reading column clear of the fixed 220px TOC sidebar (left/right: 36px) */
+@media (min-width: 1241px) {
+  body:not(.focus-mode) .document-wrapper {
+    max-width: min(960px, calc(100vw - 528px));
+  }
+}
+
+/* Reduce side padding on narrow viewports for comfortable readability */
+@media (max-width: 640px) {
+  .document-wrapper {
+    padding: 40px 20px 96px 20px;
+  }
 }
 
 .markdown-content {
