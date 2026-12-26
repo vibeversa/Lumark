@@ -155,6 +155,7 @@ describe('Theme Design Tokens & WCAG AA Contrast Compliance (US-023.1)', () => {
         '--shiki-dark',            // dynamically set by Shiki syntax engine
         '--shiki-light',           // dynamically set by Shiki syntax engine
         '--heading-scroll-offset', // dynamic layout scroll clearance on .markdown-content
+        '--content-max-width',     // dynamic reading width set on .markdown-viewport via data-content-width
         '--current-zoom',          // dynamic runtime zoom factor set on viewport body
         '--md-zoom',               // dynamic runtime zoom factor set on viewport body
       ]);

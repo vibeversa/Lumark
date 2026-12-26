@@ -38,12 +38,14 @@ describe('Viewport Scroll Container Layout Verification', () => {
       expect(wrapperRuleMatch).not.toBeNull();
       const wrapperBlock = wrapperRuleMatch![1];
 
-      expect(wrapperBlock).toMatch(/max-width:\s*960px;/);
+      expect(wrapperBlock).toMatch(
+        /max-width:\s*var\(--content-max-width,\s*clamp\(680px,\s*68%,\s*960px\)\);/
+      );
       expect(wrapperBlock).toMatch(/margin:\s*0\s+auto;/);
 
       // Keeps reading column clear of the fixed TOC sidebar above the 1240px breakpoint
       expect(markdownCss).toMatch(
-        /@media\s*\(min-width:\s*1241px\)\s*\{[\s\S]*?body:not\(\.focus-mode\)\s+\.document-wrapper\s*\{[^}]*max-width:\s*min\(960px,\s*calc\(100vw\s*-\s*528px\)\);/
+        /@media\s*\(min-width:\s*1241px\)\s*\{[\s\S]*?body:not\(\.focus-mode\)\s+\.markdown-viewport\[data-toc-open="true"\]\s+\.document-wrapper\s*\{[^}]*max-width:\s*min\(var\(--content-max-width,\s*clamp\(680px,\s*68%,\s*960px\)\),\s*calc\(100vw\s*-\s*528px\)\);/
       );
 
       // Reduces side padding on narrow viewports
