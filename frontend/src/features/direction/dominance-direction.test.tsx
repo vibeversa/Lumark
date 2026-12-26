@@ -48,16 +48,16 @@ describe('Dominance-Based Bidi Alignment Suite', () => {
       expect(getTextDirection(codeSnippet, 'ltr')).toBe('ltr');
     });
 
-    it('falls back to docDefaultDir on exact tie between RTL and LTR character counts', () => {
-      // 4 Persian chars ('سلام') and 4 English chars ('test')
+    it('classifies balanced mixed sentence using the ~30% Persian word rule (1/2 = 50% >= 30% -> rtl)', () => {
+      // 1 Persian word ('سلام') and 1 English word ('test') => 50% >= 30% threshold => rtl
       const tieText = 'سلام test';
       expect(getTextDirection(tieText, 'rtl')).toBe('rtl');
-      expect(getTextDirection(tieText, 'ltr')).toBe('ltr');
+      expect(getTextDirection(tieText, 'ltr')).toBe('rtl');
     });
   });
 
   describe('2. applyDominanceDirection DOM Sweep on Block-Level Elements', () => {
-    it('applies dir and text-align to all target block tags (<p>, <h1>-<h6>, <li>, <blockquote>, <td>, <th>)', () => {
+    it('applies dir and text-align per UX bidi rules while keeping <li> without dir', () => {
       const container = document.createElement('div');
       container.innerHTML = `
         <p id="p1">🚨 Phase 3؟ چه زمانی مردود است؟</p>
@@ -92,7 +92,7 @@ describe('Dominance-Based Bidi Alignment Suite', () => {
 
       const h1 = container.querySelector('#h1') as HTMLElement;
       expect(h1.getAttribute('dir')).toBe('rtl');
-      expect(h1.style.textAlign).toBe('right');
+      expect(h1.style.textAlign).toBe('left');
 
       const h2 = container.querySelector('#h2') as HTMLElement;
       expect(h2.getAttribute('dir')).toBe('ltr');
@@ -103,28 +103,24 @@ describe('Dominance-Based Bidi Alignment Suite', () => {
       expect(bq.style.textAlign).toBe('right');
 
       const li1 = container.querySelector('#li1') as HTMLElement;
-      expect(li1.getAttribute('dir')).toBe('ltr');
-      expect(li1.style.textAlign).toBe('left');
+      expect(li1.getAttribute('dir')).toBeNull();
+      expect(li1.style.textAlign).toBe('');
 
       const li2 = container.querySelector('#li2') as HTMLElement;
-      expect(li2.getAttribute('dir')).toBe('rtl');
-      expect(li2.style.textAlign).toBe('right');
+      expect(li2.getAttribute('dir')).toBeNull();
+      expect(li2.style.textAlign).toBe('');
 
       const th1 = container.querySelector('#th1') as HTMLElement;
       expect(th1.getAttribute('dir')).toBe('rtl');
-      expect(th1.style.textAlign).toBe('right');
 
       const th2 = container.querySelector('#th2') as HTMLElement;
       expect(th2.getAttribute('dir')).toBe('ltr');
-      expect(th2.style.textAlign).toBe('left');
 
       const td1 = container.querySelector('#td1') as HTMLElement;
       expect(td1.getAttribute('dir')).toBe('rtl');
-      expect(td1.style.textAlign).toBe('right');
 
       const td2 = container.querySelector('#td2') as HTMLElement;
       expect(td2.getAttribute('dir')).toBe('ltr');
-      expect(td2.style.textAlign).toBe('left');
     });
 
     it('DO NOT apply to <code>, <pre>, or inline elements (<strong>, <em>, <span>)', () => {
@@ -198,7 +194,7 @@ describe('Dominance-Based Bidi Alignment Suite', () => {
         );
       };
 
-      const { container } = render(<TestComponent docDefaultDir="ltr" />);
+      const { container } = render(<TestComponent docDefaultDir="rtl" />);
       const p1 = container.querySelector('#hook-p1') as HTMLElement;
       const p2 = container.querySelector('#hook-p2') as HTMLElement;
 
@@ -241,28 +237,20 @@ console.log(x);
       const mainContent = container.querySelector('.markdown-content') as HTMLElement;
       expect(mainContent).toHaveAttribute('dir', 'rtl');
 
-      // 2. Mostly Persian heading -> RTL
+      // 2. Persian heading -> RTL text dir and right-aligned in RTL doc
       const h1 = container.querySelector('h1') as HTMLElement;
       expect(h1.getAttribute('dir')).toBe('rtl');
       expect(h1.style.textAlign).toBe('right');
 
-      // 3. Paragraphs
+      // 3. Paragraphs independently follow own content direction
       const paragraphs = Array.from(container.querySelectorAll('p')) as HTMLElement[];
       expect(paragraphs.length).toBe(4);
-
-      // p[0]: Pure Persian -> RTL
       expect(paragraphs[0].getAttribute('dir')).toBe('rtl');
       expect(paragraphs[0].style.textAlign).toBe('right');
-
-      // p[1]: Mostly English with one Persian word ("کلمه") -> LTR
       expect(paragraphs[1].getAttribute('dir')).toBe('ltr');
       expect(paragraphs[1].style.textAlign).toBe('left');
-
-      // p[2]: Mostly Persian starting with Emoji/English ("🚨 Phase 3؟ چه زمانی مردود است؟") -> RTL
       expect(paragraphs[2].getAttribute('dir')).toBe('rtl');
       expect(paragraphs[2].style.textAlign).toBe('right');
-
-      // p[3]: Digits only ("12345678") -> falls back to docDefaultDir ('rtl')
       expect(paragraphs[3].getAttribute('dir')).toBe('rtl');
       expect(paragraphs[3].style.textAlign).toBe('right');
 
@@ -294,16 +282,14 @@ This is an introductory English paragraph explaining the system design.
       const mainContent = container.querySelector('.markdown-content') as HTMLElement;
       expect(mainContent).toHaveAttribute('dir', 'ltr');
 
-      // English paragraph -> LTR
+      // Paragraphs independently follow own content direction
       const paragraphs = Array.from(container.querySelectorAll('p')) as HTMLElement[];
       expect(paragraphs[0].getAttribute('dir')).toBe('ltr');
       expect(paragraphs[0].style.textAlign).toBe('left');
 
-      // Persian paragraph starting with emoji/English -> RTL
       expect(paragraphs[1].getAttribute('dir')).toBe('rtl');
       expect(paragraphs[1].style.textAlign).toBe('right');
 
-      // Digits only -> falls back to docDefaultDir ('ltr')
       expect(paragraphs[2].getAttribute('dir')).toBe('ltr');
       expect(paragraphs[2].style.textAlign).toBe('left');
     });

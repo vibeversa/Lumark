@@ -315,9 +315,11 @@ export function rehypeDirectionResolver(options: DirectionResolverOptions = {}) 
                 if (strongDir) {
                   // Precedence: strong character auto-direction takes precedence over user preference
                   child.properties.dir = 'auto';
+                  child.properties['data-bidi-auto'] = 'true';
                 } else {
                   // Neutral / unclassified block: applies active user preference fallback
                   child.properties.dir = pref;
+                  child.properties['data-bidi-auto'] = 'true';
                 }
               }
             }

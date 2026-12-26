@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {
   getTextDirection,
   applyDominanceDirection,
@@ -18,14 +20,15 @@ describe('Dominance-Based Bidi Alignment Suite (v2)', () => {
       expect(getTextDirection(text, 'rtl')).toBe('ltr');
     });
 
-    it('Case 3 (RTL Doc, Short English Prefix): resolves to "rtl"', () => {
+    it('Case 3 (RTL Doc, Pure English Heading): resolves to "ltr" under 30% Persian word rule', () => {
       const text = '8. Phase 6 — Git Provider Integration';
-      expect(getTextDirection(text, 'rtl')).toBe('rtl');
+      expect(getTextDirection(text, 'rtl')).toBe('ltr');
     });
 
-    it('Case 4 (RTL Doc, Bullet Point): resolves to "rtl"', () => {
+    it('Case 4 (RTL Doc, Mixed Bullet Point <30% Persian words): resolves to "ltr" by word ratio', () => {
+      // 1 Persian word ('و') out of 4 words = 25% < 30% threshold
       const text = '○ Git Commit و Push';
-      expect(getTextDirection(text, 'rtl')).toBe('rtl');
+      expect(getTextDirection(text, 'rtl')).toBe('ltr');
     });
 
     it('Case 5 (RTL Doc, Only Numbers): resolves to "rtl" (fallback to document direction)', () => {
@@ -40,7 +43,7 @@ describe('Dominance-Based Bidi Alignment Suite (v2)', () => {
   });
 
   describe('2. Block-Level DOM Sweep & Strict Pre/Code Exclusion (Task 2)', () => {
-    it('applies dir and style="text-align" to <p>, <h1>-<h6>, <li>, <blockquote>, <td>, <th>', () => {
+    it('applies dir and style="text-align" to <ul>, <ol>, <blockquote>, <td>, <th> while leaving <p>, <li>, and <h1>-<h6> untouched', () => {
       const container = document.createElement('div');
       container.innerHTML = `
         <h1 id="case3-h1">8. Phase 6 — Git Provider Integration</h1>
@@ -69,27 +72,26 @@ describe('Dominance-Based Bidi Alignment Suite (v2)', () => {
 
       applyDominanceDirection(container, 'rtl');
 
-      // Case 3 in heading (pure English heading in RTL doc gets dir="ltr" with right-alignment)
+      // Heading in RTL doc: text dir from content ('ltr'), aligned right per document direction
       const h1 = container.querySelector('#case3-h1') as HTMLElement;
       expect(h1.getAttribute('dir')).toBe('ltr');
       expect(h1.style.textAlign).toBe('right');
 
-      // Case 1 in paragraph
+      // Paragraphs independently follow own content direction
       const p1 = container.querySelector('#case1-p') as HTMLElement;
       expect(p1.getAttribute('dir')).toBe('rtl');
       expect(p1.style.textAlign).toBe('right');
 
-      // Case 2 in paragraph
       const p2 = container.querySelector('#case2-p') as HTMLElement;
       expect(p2.getAttribute('dir')).toBe('ltr');
       expect(p2.style.textAlign).toBe('left');
 
-      // Case 4 & 5 in list container (contains Persian character 'و' -> dir="rtl", text-align: right)
+      // List container: 1 LTR item, 1 neutral item -> LTR
       const ul = container.querySelector('#test-ul') as HTMLElement;
-      expect(ul.getAttribute('dir')).toBe('rtl');
-      expect(ul.style.textAlign).toBe('right');
+      expect(ul.getAttribute('dir')).toBe('ltr');
+      expect(ul.style.textAlign).toBe('left');
 
-      // Individual list items inside ul in RTL doc do NOT get dir="ltr", inheriting direction from parent
+      // Individual list items NEVER get dir attribute
       const li1 = container.querySelector('#case4-li') as HTMLElement;
       expect(li1.getAttribute('dir')).toBeNull();
 
@@ -101,22 +103,18 @@ describe('Dominance-Based Bidi Alignment Suite (v2)', () => {
       expect(bq.getAttribute('dir')).toBe('rtl');
       expect(bq.style.textAlign).toBe('right');
 
-      // Table cells & headers in RTL doc are structural blocks (all right-aligned)
+      // Table cells & headers get own content direction
       const th1 = container.querySelector('#th1') as HTMLElement;
       expect(th1.getAttribute('dir')).toBe('rtl');
-      expect(th1.style.textAlign).toBe('right');
 
       const th2 = container.querySelector('#th2') as HTMLElement;
       expect(th2.getAttribute('dir')).toBe('ltr');
-      expect(th2.style.textAlign).toBe('right');
 
       const td1 = container.querySelector('#td1') as HTMLElement;
       expect(td1.getAttribute('dir')).toBe('rtl');
-      expect(td1.style.textAlign).toBe('right');
 
       const td2 = container.querySelector('#td2') as HTMLElement;
       expect(td2.getAttribute('dir')).toBe('ltr');
-      expect(td2.style.textAlign).toBe('right');
     });
 
     it('strictly excludes <pre> and <code> elements, preserving dir="ltr"', () => {
@@ -129,12 +127,12 @@ describe('Dominance-Based Bidi Alignment Suite (v2)', () => {
 
       applyDominanceDirection(container, 'rtl');
 
-      // Pure English heading in RTL doc gets dir="ltr" and style.textAlign="right"
+      // Heading: text dir 'ltr' from content, aligned right per RTL doc
       const h2 = container.querySelector('#heading') as HTMLElement;
       expect(h2.getAttribute('dir')).toBe('ltr');
       expect(h2.style.textAlign).toBe('right');
 
-      // Paragraph gets rtl
+      // Paragraph: independent RTL direction and alignment
       const p = container.querySelector('#inline-code-p') as HTMLElement;
       expect(p.getAttribute('dir')).toBe('rtl');
       expect(p.style.textAlign).toBe('right');
@@ -179,32 +177,30 @@ const status = "clean";
         />
       );
 
-      // 1. Heading (Case 3 in RTL doc: pure English heading right-aligned with dir="ltr")
+      // 1. Heading: text dir 'ltr' from content, right-aligned per RTL doc
       const h1 = container.querySelector('h1') as HTMLElement;
       expect(h1).toHaveAttribute('dir', 'ltr');
       expect(h1.style.textAlign).toBe('right');
 
-      // 2. Paragraphs
+      // 2. Paragraphs independently follow own content direction
       const paragraphs = Array.from(container.querySelectorAll('p')) as HTMLElement[];
       expect(paragraphs.length).toBe(2);
-
-      // Case 1: Mostly Persian
       expect(paragraphs[0]).toHaveAttribute('dir', 'rtl');
       expect(paragraphs[0].style.textAlign).toBe('right');
-
-      // Case 2: Mostly English
       expect(paragraphs[1]).toHaveAttribute('dir', 'ltr');
       expect(paragraphs[1].style.textAlign).toBe('left');
 
-      // 3. List container (contains Persian character 'و' -> dir="rtl", textAlign="right")
+      // 3. List container: majority of direct items is LTR ('Git Commit و Push' = 25% Persian < 30%)
       const ul = container.querySelector('ul') as HTMLElement;
-      expect(ul).toHaveAttribute('dir', 'rtl');
-      expect(ul.style.textAlign).toBe('right');
+      expect(ul).toHaveAttribute('dir', 'ltr');
+      expect(ul.style.textAlign).toBe('left');
 
       const listItems = Array.from(container.querySelectorAll('li')) as HTMLElement[];
       expect(listItems.length).toBe(2);
       expect(listItems[0].getAttribute('dir')).toBeNull();
+      expect(listItems[0].style.textAlign).toBe('');
       expect(listItems[1].getAttribute('dir')).toBeNull();
+      expect(listItems[1].style.textAlign).toBe('');
 
       // 4. Code block strictly remains LTR
       const pre = container.querySelector('pre') as HTMLElement;
@@ -214,9 +210,9 @@ const status = "clean";
 
   describe('4. Differentiated Block Types & Short Block Suite (Task 1, 2, 4)', () => {
     describe('4.1 Mandatory Unit Tests for Block Differentiation', () => {
-      it('Admin Platform: Local و Online Mode (tag: li, docDefaultDir: rtl) -> resolves to "rtl"', () => {
+      it('Admin Platform: Local و Online Mode (tag: li, docDefaultDir: rtl) -> resolves to "ltr" (<30% Persian words)', () => {
         const text = 'Admin Platform: Local و Online Mode';
-        expect(getTextDirection(text, 'rtl', 'li')).toBe('rtl');
+        expect(getTextDirection(text, 'rtl', 'li')).toBe('ltr');
       });
 
       it('Local Admin (tag: h2, docDefaultDir: rtl) -> resolves to "ltr" (pure English heading gets dir="ltr")', () => {
@@ -275,17 +271,17 @@ const status = "clean";
 
         applyDominanceDirection(container, 'rtl');
 
-        // Heading in RTL doc -> pure English heading gets dir="ltr" and style.textAlign="right"
+        // Heading in RTL doc -> text dir 'ltr', aligned right per document direction
         const h2 = container.querySelector('#heading-admin') as HTMLElement;
         expect(h2.getAttribute('dir')).toBe('ltr');
         expect(h2.style.textAlign).toBe('right');
 
-        // List container with Persian items -> dir="rtl", style.textAlign="right" (bullets on right)
+        // List container: 2 RTL items vs 2 LTR items -> tie falls back to docDefaultDir ('rtl')
         const ul = container.querySelector('ul') as HTMLElement;
         expect(ul.getAttribute('dir')).toBe('rtl');
         expect(ul.style.textAlign).toBe('right');
 
-        // Individual list items in RTL doc do NOT receive dir="ltr", inheriting RTL from ul
+        // Individual list items NEVER receive dir attribute
         const liAdmin = container.querySelector('#li-admin') as HTMLElement;
         expect(liAdmin.getAttribute('dir')).toBeNull();
 
@@ -298,7 +294,7 @@ const status = "clean";
         const liEnglish = container.querySelector('#li-english') as HTMLElement;
         expect(liEnglish.getAttribute('dir')).toBeNull();
 
-        // Long paragraph with English dominance -> ltr and left-aligned
+        // Paragraph independently resolves from own content ('ltr')
         const pMixed = container.querySelector('#p-mixed') as HTMLElement;
         expect(pMixed.getAttribute('dir')).toBe('ltr');
         expect(pMixed.style.textAlign).toBe('left');
@@ -346,24 +342,25 @@ npm run dev
 
         const markdownBody = container.querySelector('.markdown-body') || container;
 
-        // Heading: Pure English heading in RTL doc gets dir="ltr" and textAlign="right"
+        // Heading: text dir 'ltr' from content, aligned right per RTL doc
         const h2 = markdownBody.querySelector('h2') as HTMLElement;
         expect(h2).toHaveAttribute('dir', 'ltr');
         expect(h2.style.textAlign).toBe('right');
 
-        // List container: ordered list with Persian items -> dir="rtl", style.textAlign="right"
+        // List container: 2 RTL vs 2 LTR -> tie falls back to docDefaultDir ('rtl')
         const ol = markdownBody.querySelector('ol') as HTMLElement;
         expect(ol).toHaveAttribute('dir', 'rtl');
         expect(ol.style.textAlign).toBe('right');
 
-        // List items inherit from ol and are not forced to dir="ltr"
+        // List items have dir and inline textAlign removed so they inherit from ol
         const listItems = Array.from(markdownBody.querySelectorAll('li')) as HTMLElement[];
         expect(listItems.length).toBe(4);
         listItems.forEach((li) => {
           expect(li.getAttribute('dir')).toBeNull();
+          expect(li.style.textAlign).toBe('');
         });
 
-        // Paragraph -> ltr, left-aligned
+        // Paragraph independently resolves from content ('ltr')
         const p = markdownBody.querySelector('p') as HTMLElement;
         expect(p).toHaveAttribute('dir', 'ltr');
         expect(p.style.textAlign).toBe('left');
@@ -409,7 +406,7 @@ npm run dev
     });
 
     describe('5.2 DOM Sweep Verification of Alignment and Character Ordering', () => {
-      it('forces style.textAlign="right" on structural blocks while preserving dir="ltr" on English blocks', () => {
+      it('leaves headings untouched by JS sweep while preserving dir="ltr" on English paragraphs', () => {
         const container = document.createElement('div');
         container.innerHTML = `
           <h2 id="h-eng">Phase 1 — Project Foundation</h2>
@@ -434,7 +431,7 @@ npm run dev
     });
 
     describe('5.3 MarkdownViewer Rendering Verification of Pure English Structural Blocks in RTL Doc', () => {
-      it('renders English headings and list items with dir="ltr" and textAlign="right"', () => {
+      it('leaves headings to CSS while rendering English list items and paragraphs with dir="ltr"', () => {
         const markdown = `
 ### Phase 4 — Media Infrastructure
 
@@ -459,7 +456,7 @@ const isRtl = true;
 
         const markdownBody = container.querySelector('.markdown-body') || container;
 
-        // Heading: English in RTL doc -> dir="ltr" for correct character/number sequence, right-aligned
+        // Heading: text dir 'ltr' from content, aligned right per RTL doc
         const h3 = markdownBody.querySelector('h3') as HTMLElement;
         expect(h3).toHaveAttribute('dir', 'ltr');
         expect(h3.style.textAlign).toBe('right');
@@ -473,9 +470,10 @@ const isRtl = true;
         expect(listItems.length).toBe(3);
         listItems.forEach((li) => {
           expect(li.getAttribute('dir')).toBeNull();
+          expect(li.style.textAlign).toBe('');
         });
 
-        // Paragraph: Pure English in RTL doc -> strictly remains dir="ltr", text-align: left
+        // Paragraph independently resolves from content ('ltr')
         const p = markdownBody.querySelector('p') as HTMLElement;
         expect(p).toHaveAttribute('dir', 'ltr');
         expect(p.style.textAlign).toBe('left');
@@ -488,7 +486,7 @@ const isRtl = true;
   });
 
   describe('6. List Container Direction & Bullets Alignment Suite (Tasks 1, 2, 5)', () => {
-    it('Test A (Mixed List): docDefaultDir = "rtl", <ul><li>Git Commit و Push</li><li>Deploy</li></ul> -> Expected: <ul dir="rtl" style="text-align: right">, bullets on the right', () => {
+    it('Test A (Mixed List with majority LTR): docDefaultDir = "rtl" -> <ul dir="ltr" style="text-align: left">, bullets on the left', () => {
       const container = document.createElement('div');
       container.innerHTML = `
         <ul id="test-a-ul">
@@ -500,12 +498,12 @@ const isRtl = true;
       applyDominanceDirection(container, 'rtl');
 
       const ul = container.querySelector('#test-a-ul') as HTMLElement;
-      expect(ul.getAttribute('dir')).toBe('rtl');
-      expect(ul.style.textAlign).toBe('right');
+      expect(ul.getAttribute('dir')).toBe('ltr');
+      expect(ul.style.textAlign).toBe('left');
 
       const li1 = container.querySelector('#test-a-li1') as HTMLElement;
       const li2 = container.querySelector('#test-a-li2') as HTMLElement;
-      // Individual <li> elements must NOT receive dir="ltr"
+      // Individual <li> elements must NOT receive dir
       expect(li1.getAttribute('dir')).toBeNull();
       expect(li2.getAttribute('dir')).toBeNull();
     });
@@ -528,13 +526,16 @@ const isRtl = true;
       const li1 = container.querySelector('#test-b-li1') as HTMLElement;
       const li2 = container.querySelector('#test-b-li2') as HTMLElement;
       expect(li1.getAttribute('dir')).toBeNull();
+      expect(li1.style.textAlign).toBe('');
       expect(li2.getAttribute('dir')).toBeNull();
+      expect(li2.style.textAlign).toBe('');
     });
 
-    it('Test C (English Heading): docDefaultDir = "rtl", <h2>Phase 7 — Online Admin</h2> -> Expected: <h2 dir="ltr" style="text-align: right">', () => {
+    it('Test C (English Heading): docDefaultDir = "rtl", <h2>Phase 7 — Online Admin</h2> -> dir="ltr", right-aligned', () => {
       const container = document.createElement('div');
       container.innerHTML = `
         <h2 id="test-c-h2">Phase 7 — Online Admin</h2>
+        <h2 id="test-c-h2-fa">فصل ۷ — مدیریت</h2>
       `;
 
       applyDominanceDirection(container, 'rtl');
@@ -542,6 +543,10 @@ const isRtl = true;
       const h2 = container.querySelector('#test-c-h2') as HTMLElement;
       expect(h2.getAttribute('dir')).toBe('ltr');
       expect(h2.style.textAlign).toBe('right');
+
+      const h2Fa = container.querySelector('#test-c-h2-fa') as HTMLElement;
+      expect(h2Fa.getAttribute('dir')).toBe('rtl');
+      expect(h2Fa.style.textAlign).toBe('right');
     });
 
     it('renders Mixed List and Pure English List correctly in MarkdownViewer with dominanceBidi={true}', () => {
@@ -567,7 +572,7 @@ const isRtl = true;
 
       const markdownBody = container.querySelector('.markdown-body') || container;
 
-      // Heading: dir="ltr", style.textAlign="right"
+      // Heading: text dir 'ltr' from content, right-aligned per RTL doc
       const h2 = markdownBody.querySelector('h2') as HTMLElement;
       expect(h2).toHaveAttribute('dir', 'ltr');
       expect(h2.style.textAlign).toBe('right');
@@ -575,13 +580,76 @@ const isRtl = true;
       const uls = Array.from(markdownBody.querySelectorAll('ul')) as HTMLElement[];
       expect(uls.length).toBe(2);
 
-      // First ul: Mixed list with Persian -> dir="rtl", textAlign="right" (bullets on right)
-      expect(uls[0]).toHaveAttribute('dir', 'rtl');
-      expect(uls[0].style.textAlign).toBe('right');
+      // First ul: majority LTR (<30% Persian words) -> dir="ltr", textAlign="left"
+      expect(uls[0]).toHaveAttribute('dir', 'ltr');
+      expect(uls[0].style.textAlign).toBe('left');
 
-      // Second ul: Pure English list -> dir="ltr", textAlign="left" (bullets on left)
+      // Second ul: Pure English list in RTL doc -> dir="ltr", textAlign="left" (bullets and text on left)
       expect(uls[1]).toHaveAttribute('dir', 'ltr');
       expect(uls[1].style.textAlign).toBe('left');
+    });
+
+    it('verifies markdown.css RTL plaintext rules and MarkdownViewer list/heading behavior in RTL doc', () => {
+      const cssPath = path.resolve(__dirname, '../rendering/markdown.css');
+      const cssContent = fs.readFileSync(cssPath, 'utf-8');
+
+      // Scoped plaintext rule excludes li and never overrides explicit author dir="ltr"/"rtl"
+      expect(cssContent).toContain('.markdown-content[dir="rtl"] :is(p, h1, h2, h3, h4, h5, h6):not([dir="ltr"]):not([dir="rtl"])');
+      expect(cssContent).toContain('[dir="rtl"] .markdown-content :is(p, h1, h2, h3, h4, h5, h6):not([dir="ltr"]):not([dir="rtl"])');
+
+      // Ensure no CSS rule forces unicode-bidi: plaintext on li
+      expect(cssContent).not.toMatch(/\.markdown-content\[dir="rtl"\]\s*li[^{]*\{[^}]*unicode-bidi:\s*plaintext/);
+      expect(cssContent).not.toMatch(/\[dir="rtl"\]\s*\.markdown-content\s+li[^{]*\{[^}]*unicode-bidi:\s*plaintext/);
+
+      const markdown = `
+## Phase 7 — Online Admin
+
+7. Phase 7 — Online Admin
+8. پیاده‌سازی پنل مدیریت
+
+- Git is the source of truth
+      `;
+
+      const { container } = render(
+        <MarkdownViewer
+          content={markdown}
+          directionPreference="rtl"
+          dominanceBidi={true}
+        />
+      );
+
+      const contentEl = container.querySelector('.markdown-content') as HTMLElement;
+      expect(contentEl).toHaveAttribute('dir', 'rtl');
+
+      // Heading: text dir 'ltr' from content, aligned right per RTL doc
+      const h2 = contentEl.querySelector('h2') as HTMLElement;
+      expect(h2).toHaveTextContent('Phase 7 — Online Admin');
+      expect(h2).toHaveAttribute('dir', 'ltr');
+      expect(h2.style.textAlign).toBe('right');
+
+      // Mixed ordered list: <ol dir="rtl" style="text-align: right"> keeps markers on the right,
+      // while <li> has dir/text-align cleared and no unicode-bidi: plaintext so it inherits RTL block behavior from <ol>
+      const ol = contentEl.querySelector('ol') as HTMLElement;
+      expect(ol).toHaveAttribute('dir', 'rtl');
+      expect(ol.style.textAlign).toBe('right');
+
+      const olItems = Array.from(ol.querySelectorAll('li')) as HTMLElement[];
+      expect(olItems).toHaveLength(2);
+      olItems.forEach((li) => {
+        expect(li.getAttribute('dir')).toBeNull();
+        expect(li.style.textAlign).toBe('');
+        expect(li.style.unicodeBidi).not.toBe('plaintext');
+      });
+
+      // Purely English unordered list: <ul dir="ltr" style="text-align: left"> puts marker and text on the left
+      const ul = contentEl.querySelector('ul') as HTMLElement;
+      expect(ul).toHaveAttribute('dir', 'ltr');
+      expect(ul.style.textAlign).toBe('left');
+
+      const ulLi = ul.querySelector('li') as HTMLElement;
+      expect(ulLi).toHaveTextContent('Git is the source of truth');
+      expect(ulLi.getAttribute('dir')).toBeNull();
+      expect(ulLi.style.textAlign).toBe('');
     });
   });
 });

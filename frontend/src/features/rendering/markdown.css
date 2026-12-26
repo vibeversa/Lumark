@@ -457,6 +457,12 @@ body.focus-mode .markdown-content {
   unicode-bidi: isolate;
 }
 
+/* Scoped fallback only for un-directed blocks; never override explicit author dir="ltr"/"rtl" */
+.markdown-content[dir="rtl"] :is(p, h1, h2, h3, h4, h5, h6):not([dir="ltr"]):not([dir="rtl"]),
+[dir="rtl"] .markdown-content :is(p, h1, h2, h3, h4, h5, h6):not([dir="ltr"]):not([dir="rtl"]) {
+  unicode-bidi: plaintext;
+}
+
 /* Explicit or resolved RTL layout styling */
 .markdown-content [dir="rtl"] {
   direction: rtl;
@@ -1039,15 +1045,22 @@ body.theme-dark .shiki span,
 /* GFM Task Lists */
 .markdown-content ul.contains-task-list {
   list-style: none;
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 
 .markdown-content li.task-list-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
   list-style-type: none;
   margin-bottom: 0.4em;
+}
+
+.markdown-content li.task-list-item > ul,
+.markdown-content li.task-list-item > ol {
+  flex-basis: 100%;
+  margin-top: 0.35em;
 }
 
 .markdown-content li.task-list-item input[type="checkbox"] {
@@ -1108,7 +1121,7 @@ body.theme-dark .shiki span,
   border-collapse: collapse;
   font-size: 0.95rem;
   line-height: 1.5;
-  text-align: left;
+  text-align: start;
 }
 
 .markdown-content th,

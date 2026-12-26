@@ -41,6 +41,73 @@ export const ARABIC_PERSIAN_UNICODE_REGEX =
 
 export const LTR_LATIN_ALPHABET_REGEX = /[a-zA-Z]/g;
 
+const URL_REGEX = /https?:\/\/\S+|www\.\S+/gi;
+const FILE_PATH_REGEX = /(?:^|\s)(?:\.{0,2}\/|~\/|[A-Za-z]:\\)[\w.\-/\\]+/g;
+const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+const RTL_WORD_REGEX = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/;
+const LTR_WORD_REGEX = /[a-zA-Z]+/;
+
+/**
+ * Threshold ratio of Persian/Arabic words required to classify a mixed block as RTL.
+ * Per UX bidi guidelines, ~30% Persian words indicates an RTL sentence even when
+ * starting with Latin technical terms (e.g. "React یک کتابخانه...").
+ */
+export const RTL_WORD_THRESHOLD = 0.3;
+
+/**
+ * Removes URLs, emails, and file paths so technical tokens do not skew direction detection.
+ */
+export function stripNonProseTokens(text: string): string {
+  return text
+    .replace(URL_REGEX, ' ')
+    .replace(EMAIL_REGEX, ' ')
+    .replace(FILE_PATH_REGEX, ' ');
+}
+
+/**
+ * Detects overall document direction by majority of prose blocks, ignoring YAML front matter,
+ * fenced code blocks, inline code, URLs, and file paths.
+ */
+export function detectDocumentDirection(
+  markdown: string,
+  fallback: Direction = 'ltr'
+): Direction {
+  if (!markdown) return fallback;
+
+  // 1. Strip YAML front matter
+  let cleaned = markdown.replace(/^---\s*\r?\n[\s\S]*?\r?\n---\s*(?:\r?\n|$)/, '');
+  // 2. Strip fenced code blocks (``` or ~~~)
+  cleaned = cleaned.replace(/(^|\r?\n)(```|~~~)[\s\S]*?\2(?=\r?\n|$)/g, '\n');
+  // 3. Strip inline code spans
+  cleaned = cleaned.replace(/`[^`\n]+`/g, ' ');
+  // 4. Split into non-empty lines/blocks
+  const rawBlocks = cleaned
+    .split(/\r?\n+/)
+    .map((line) => line.replace(/^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '').trim())
+    .filter(Boolean);
+
+  let rtlBlocks = 0;
+  let ltrBlocks = 0;
+
+  for (const block of rawBlocks) {
+    const prose = stripNonProseTokens(stripHtmlTags(block));
+    const hasRtl = ARABIC_PERSIAN_UNICODE_REGEX.test(prose);
+    ARABIC_PERSIAN_UNICODE_REGEX.lastIndex = 0;
+    const hasLtr = LTR_LATIN_ALPHABET_REGEX.test(prose);
+    LTR_LATIN_ALPHABET_REGEX.lastIndex = 0;
+
+    if (!hasRtl && !hasLtr) continue;
+
+    const dir = getTextDirection(prose, fallback);
+    if (dir === 'rtl') rtlBlocks++;
+    else ltrBlocks++;
+  }
+
+  if (rtlBlocks > ltrBlocks) return 'rtl';
+  if (ltrBlocks > rtlBlocks) return 'ltr';
+  return fallback;
+}
+
 export const STRUCTURAL_BLOCK_TAGS = new Set([
   'h1',
   'h2',
@@ -140,96 +207,44 @@ export function getTextDirection(
   tag?: string
 ): Direction {
   const safeText = text || '';
-  const cleanText = stripListMarkers(safeText);
+  const cleanText = stripNonProseTokens(stripListMarkers(safeText));
   const rtlChars = (cleanText.match(ARABIC_PERSIAN_UNICODE_REGEX) || []).length;
   const ltrChars = (cleanText.match(LTR_LATIN_ALPHABET_REGEX) || []).length;
   const normalizedTag = (tag || '').toLowerCase().trim();
 
+  // No strong directional characters -> fall back to document/container default
+  if (rtlChars === 0 && ltrChars === 0) {
+    return docDefaultDir;
+  }
+
   // 1. List Containers (ul, ol)
   if (LIST_CONTAINER_TAGS.has(normalizedTag)) {
-    if (docDefaultDir === 'rtl') {
-      // If list contains ANY Persian/Arabic characters, set to 'rtl'
-      if (rtlChars > 0) {
-        return 'rtl';
-      }
-      // If 100% English (no Persian characters), set to 'ltr'
-      if (ltrChars > 0) {
-        return 'ltr';
-      }
-      return docDefaultDir;
-    } else {
-      if (rtlChars > ltrChars || (rtlChars > 0 && ltrChars === 0)) {
-        return 'rtl';
-      }
-      if (ltrChars > 0) {
-        return 'ltr';
-      }
-      return docDefaultDir;
-    }
+    if (rtlChars > 0 && ltrChars === 0) return 'rtl';
+    if (ltrChars > 0 && rtlChars === 0) return 'ltr';
   }
 
-  // 2. Structural Blocks in RTL Documents (headings h1-h6, list items li, table cells td/th)
-  // If the block contains Persian/Arabic characters: dir is 'rtl'.
-  // If the block is purely English (or mostly English): dir is 'ltr'.
-  // Setting dir="ltr" on English structural blocks inside RTL documents forces the browser
-  // to render characters and numbers (e.g. "Phase 1", "Phase 2") in correct LTR sequence,
-  // preventing numbers from jumping/overlapping, while applyDominanceDirection right-aligns them.
-  if (docDefaultDir === 'rtl' && STRUCTURAL_BLOCK_TAGS.has(normalizedTag)) {
-    if (rtlChars > 0) {
+  // 2. Word-ratio check (~30% Persian/Arabic words -> RTL)
+  const words = cleanText
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
+    .filter(Boolean);
+
+  let rtlWords = 0;
+  let ltrWords = 0;
+  for (const w of words) {
+    if (RTL_WORD_REGEX.test(w)) rtlWords++;
+    else if (LTR_WORD_REGEX.test(w)) ltrWords++;
+  }
+  const totalWords = rtlWords + ltrWords;
+  if (totalWords > 0) {
+    if (rtlWords / totalWords >= RTL_WORD_THRESHOLD) {
       return 'rtl';
     }
-    if (ltrChars > 0) {
-      return 'ltr';
-    }
-    return docDefaultDir;
-  }
-
-  // 3. Headings in LTR Documents
-  if (HEADING_TAGS.has(normalizedTag)) {
-    // In an LTR document:
-    // If Persian dominates (e.g. "عنوان اصلی با Docker"): align RTL
-    if (rtlChars > ltrChars) {
-      return 'rtl';
-    }
-    if (ltrChars > 0) {
-      return 'ltr';
-    }
-    return docDefaultDir;
-  }
-
-  // 4. Short Blocks in LTR Documents (<li>, <td>, <th>)
-  if (SHORT_BLOCK_TAGS.has(normalizedTag)) {
-    // If docDefaultDir === 'ltr' and text contains at least one Latin character, force 'ltr'
-    if (ltrChars > 0) {
-      return 'ltr';
-    }
-    // If docDefaultDir === 'ltr' and text is purely Persian, keep it 'rtl'
-    if (rtlChars > 0 && ltrChars === 0) {
-      return 'rtl';
-    }
-    // Neither: fallback to docDefaultDir ('ltr')
-    return docDefaultDir;
-  }
-
-  // 4. Long Blocks (<p>, <blockquote>) & Default Majority-Character-Count Logic
-  // For long blocks (<p>, <blockquote>): Keep the majority-character-count logic
-  if (rtlChars > ltrChars) {
-    return 'rtl';
-  }
-
-  // If no tag is specified, preserve backward compatibility for short prefixes in RTL documents
-  if (!normalizedTag && docDefaultDir === 'rtl' && SHORT_PREFIX_OR_BULLET_REGEX.test(safeText)) {
-    const isShortBlock = safeText.length <= 100 || safeText.split(/\s+/).length <= 15;
-    if (isShortBlock) {
-      return 'rtl';
-    }
-  }
-
-  if (ltrChars > rtlChars) {
     return 'ltr';
   }
 
-  // If rtlChars === ltrChars or both are 0 (e.g., numbers, emojis, punctuation): fallback to docDefaultDir
+  if (rtlChars > ltrChars) return 'rtl';
+  if (ltrChars > rtlChars) return 'ltr';
   return docDefaultDir;
 }
 
@@ -273,86 +288,244 @@ export function getListProseText(listEl: HTMLElement): string {
     .join(' ');
 }
 
+const BLOCK_CHILD_TAGS = new Set(['ul', 'ol', 'blockquote', 'pre', 'div', 'table']);
+
+function isExplicitAuthorDir(el: HTMLElement): Direction | null {
+  const raw = el.getAttribute('dir');
+  if ((raw === 'ltr' || raw === 'rtl') && !el.hasAttribute('data-bidi-auto')) {
+    return raw;
+  }
+  return null;
+}
+
+function getDirectLiProseText(li: HTMLElement): string {
+  const clone = li.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('ul, ol, blockquote, pre, code').forEach((node) => node.remove());
+  return clone.textContent || '';
+}
+
+function unwrapBdiWrapper(li: HTMLElement): void {
+  const wrappers = Array.from(li.querySelectorAll(':scope > bdi[data-bidi-wrap="true"]'));
+  for (const wrapper of wrappers) {
+    while (wrapper.firstChild) {
+      li.insertBefore(wrapper.firstChild, wrapper);
+    }
+    wrapper.remove();
+  }
+}
+
+function wrapLiInlineContent(li: HTMLElement, dir: Direction): void {
+  const existing = li.querySelector(':scope > bdi[data-bidi-wrap="true"]');
+  if (existing && existing.getAttribute('dir') === dir) {
+    return;
+  }
+  unwrapBdiWrapper(li);
+
+  const nodesToWrap: ChildNode[] = [];
+  for (const child of Array.from(li.childNodes)) {
+    if (child.nodeType === Node.ELEMENT_NODE) {
+      const childEl = child as HTMLElement;
+      const childTag = childEl.tagName.toLowerCase();
+      if (BLOCK_CHILD_TAGS.has(childTag)) {
+        break;
+      }
+      if (childTag === 'input' && (childEl as HTMLInputElement).type === 'checkbox') {
+        continue;
+      }
+    }
+    nodesToWrap.push(child);
+  }
+
+  const hasMeaningfulContent = nodesToWrap.some((n) => (n.textContent || '').trim().length > 0);
+  if (!hasMeaningfulContent) return;
+
+  const bdi = li.ownerDocument.createElement('bdi');
+  bdi.setAttribute('dir', dir);
+  bdi.setAttribute('data-bidi-wrap', 'true');
+  const firstNode = nodesToWrap[0];
+  li.insertBefore(bdi, firstNode);
+  for (const node of nodesToWrap) {
+    bdi.appendChild(node);
+  }
+}
+
+function resolveListContainerDirection(listEl: HTMLElement, docDefaultDir: Direction): Direction {
+  const explicit = isExplicitAuthorDir(listEl);
+  if (explicit) return explicit;
+
+  // Nested sub-lists always inherit parent list layout/direction to preserve hierarchy.
+  const parentList = listEl.parentElement?.closest('ul, ol') as HTMLElement | null;
+  if (parentList) {
+    const parentDir = parentList.getAttribute('dir');
+    if (parentDir === 'rtl' || parentDir === 'ltr') {
+      return parentDir;
+    }
+  }
+
+  // Top-level list: majority of direct <li> children; ties fall back to document direction.
+  const directLis = Array.from(listEl.children).filter(
+    (child): child is HTMLElement => child.tagName.toLowerCase() === 'li'
+  );
+  let rtlCount = 0;
+  let ltrCount = 0;
+  for (const li of directLis) {
+    const liText = stripNonProseTokens(getDirectLiProseText(li));
+    const rtlChars = (liText.match(ARABIC_PERSIAN_UNICODE_REGEX) || []).length;
+    const ltrChars = (liText.match(LTR_LATIN_ALPHABET_REGEX) || []).length;
+    if (rtlChars === 0 && ltrChars === 0) continue;
+    const dir = getTextDirection(liText, docDefaultDir, 'li');
+    if (dir === 'rtl') rtlCount++;
+    else ltrCount++;
+  }
+  if (rtlCount > ltrCount) return 'rtl';
+  if (ltrCount > rtlCount) return 'ltr';
+  return docDefaultDir;
+}
+
+function resolveTableDirection(tableEl: HTMLElement, docDefaultDir: Direction): Direction {
+  const explicit = isExplicitAuthorDir(tableEl);
+  if (explicit) return explicit;
+
+  const rows = Array.from(tableEl.querySelectorAll('tr'));
+  let rtlRows = 0;
+  let ltrRows = 0;
+  for (const row of rows) {
+    const rowText = stripNonProseTokens(getBlockProseText(row as HTMLElement));
+    const rtlChars = (rowText.match(ARABIC_PERSIAN_UNICODE_REGEX) || []).length;
+    const ltrChars = (rowText.match(LTR_LATIN_ALPHABET_REGEX) || []).length;
+    if (rtlChars === 0 && ltrChars === 0) continue;
+    const weight = row.parentElement?.tagName.toLowerCase() === 'thead' ? 2 : 1;
+    const dir = getTextDirection(rowText, docDefaultDir, 'tr');
+    if (dir === 'rtl') rtlRows += weight;
+    else ltrRows += weight;
+  }
+  if (rtlRows > ltrRows) return 'rtl';
+  if (ltrRows > rtlRows) return 'ltr';
+  return docDefaultDir;
+}
+
 /**
- * Applies dominance-based text direction and alignment to block-level elements in a container.
+ * Applies UX bidi rules across block containers while separating:
+ * 1. Container layout (lists, nested sub-lists, tables, blockquotes inside lists)
+ * 2. Text direction per block (paragraphs, headings, standalone blockquotes, cells, <bdi> inside <li>)
+ * 3. Alignment (paragraphs independent; headings follow document; list items follow container)
  *
- * Evaluated block elements: <p>, <h1> through <h6>, <ul>, <ol>, <li>, <blockquote>, <td>, <th>.
- * Strictly ignores <code>, <pre>, and elements inside code/pre blocks (code blocks remain LTR).
- * Inline elements (<strong>, <em>, <span>) are not targeted.
- *
- * In RTL documents:
- * - List containers (<ul>, <ol>) are evaluated as a unit:
- *   - If the list contains any Persian/Arabic characters, set to dir="rtl" and style.textAlign="right".
- *   - If 100% English (no Persian characters), set to dir="ltr" and style.textAlign="left".
- * - Individual <li> elements inside <ul>/<ol> in RTL documents are not assigned dir="ltr",
- *   allowing them to inherit direction and alignment from the parent list container (preserving correct bullet position).
- *
- * @param container The container DOM element containing rendered Markdown.
- * @param docDefaultDir The document's default direction ('rtl' | 'ltr').
+ * Strictly respects explicit author `dir` attributes and never touches <pre>/<code> internals.
  */
 export function applyDominanceDirection(
   container: HTMLElement,
   docDefaultDir: Direction = 'ltr'
 ): void {
-  const blockSelector = 'p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, td, th';
+  const blockSelector = 'ul, ol, li, table, td, th, blockquote, h1, h2, h3, h4, h5, h6, p';
   const blockElements = container.querySelectorAll<HTMLElement>(blockSelector);
 
   blockElements.forEach((el) => {
-    // DO NOT apply this to <code>, <pre>, or inline elements
     const tag = el.tagName.toLowerCase();
     if (tag === 'code' || tag === 'pre' || el.closest('pre, code')) {
       return;
     }
 
-    // 1. List container elements (<ul>, <ol>)
-    if (tag === 'ul' || tag === 'ol') {
-      if (docDefaultDir === 'rtl') {
-        const listText = getListProseText(el);
-        const rtlChars = (listText.match(ARABIC_PERSIAN_UNICODE_REGEX) || []).length;
-        const ltrChars = (listText.match(LTR_LATIN_ALPHABET_REGEX) || []).length;
-
-        if (rtlChars > 0) {
-          // If the list contains ANY Persian/Arabic characters, set to 'rtl' and 'right'
-          // (forces browser to place bullets/numbers on the right side)
-          el.setAttribute('dir', 'rtl');
-          el.style.textAlign = 'right';
-        } else if (ltrChars > 0) {
-          // If 100% English (no Persian characters), set to 'ltr' and 'left'
-          // (individual <li> inherit this and correctly display bullets/numbers on the left side)
-          el.setAttribute('dir', 'ltr');
-          el.style.textAlign = 'left';
-        } else {
-          // Fallback to document default direction
-          el.setAttribute('dir', docDefaultDir);
-          el.style.textAlign = 'right';
-        }
+    // Never overwrite explicit author `dir="ltr"` / `dir="rtl"`
+    const explicitDir = isExplicitAuthorDir(el);
+    if (explicitDir) {
+      if (tag === 'p' || tag === 'blockquote' || tag === 'ul' || tag === 'ol') {
+        el.style.textAlign = explicitDir === 'rtl' ? 'right' : 'left';
       }
       return;
     }
 
-    // 2. List item elements (<li>)
-    // If inside an RTL document and has a parent <ul> or <ol>, skip setting direction
-    // directly on <li> so it inherits direction and alignment from the list container.
-    // This stops applying dir="ltr" directly to <li> and keeps list markers (bullets) on the right
-    // for mixed/Persian lists, and on the left for pure English lists.
-    if (tag === 'li' && docDefaultDir === 'rtl' && el.closest('ul, ol')) {
-      el.removeAttribute('dir');
-      el.style.textAlign = '';
+    // 1. List containers (<ul>, <ol>)
+    if (tag === 'ul' || tag === 'ol') {
+      const listDir = resolveListContainerDirection(el, docDefaultDir);
+      el.setAttribute('dir', listDir);
+      el.setAttribute('data-bidi-auto', 'true');
+      el.style.textAlign = listDir === 'rtl' ? 'right' : 'left';
       return;
     }
 
-    // 3. Other block elements (p, h1-h6, blockquote, td, th, and standalone li)
-    const text = getBlockProseText(el);
-    const dir = getTextDirection(text, docDefaultDir, tag);
-    el.setAttribute('dir', dir);
+    // 2. List items (<li>)
+    // Never place `dir` on <li> itself (that moves bullets/numbers to the opposite side).
+    // Wrap opposite-direction inline content in `<bdi dir="...">`.
+    if (tag === 'li') {
+      if (el.hasAttribute('dir')) {
+        el.removeAttribute('dir');
+      }
+      el.style.textAlign = '';
+      const parentList = el.closest('ul, ol') as HTMLElement | null;
+      const parentDirAttr = parentList?.getAttribute('dir');
+      const parentDir: Direction =
+        parentDirAttr === 'rtl' || parentDirAttr === 'ltr' ? parentDirAttr : docDefaultDir;
 
-    // If docDefaultDir === 'rtl', ALL structural blocks (h1-h6, td, th, standalone li)
-    // MUST have style.textAlign = 'right', regardless of their text content (even if dir="ltr").
-    // For non-structural blocks (e.g. p, blockquote), align according to computed dir.
-    if (docDefaultDir === 'rtl' && STRUCTURAL_BLOCK_TAGS.has(tag)) {
-      el.style.textAlign = 'right';
-    } else {
-      el.style.textAlign = dir === 'rtl' ? 'right' : 'left';
+      const liText = stripNonProseTokens(getDirectLiProseText(el));
+      const rtlChars = (liText.match(ARABIC_PERSIAN_UNICODE_REGEX) || []).length;
+      const ltrChars = (liText.match(LTR_LATIN_ALPHABET_REGEX) || []).length;
+      if (rtlChars > 0 || ltrChars > 0) {
+        const liDir = getTextDirection(liText, parentDir, 'li');
+        if (liDir !== parentDir) {
+          wrapLiInlineContent(el, liDir);
+        } else {
+          unwrapBdiWrapper(el);
+        }
+      } else {
+        unwrapBdiWrapper(el);
+      }
+      return;
+    }
+
+    // 3. Tables (<table>)
+    if (tag === 'table') {
+      const tableDir = resolveTableDirection(el, docDefaultDir);
+      el.setAttribute('dir', tableDir);
+      el.setAttribute('data-bidi-auto', 'true');
+      return;
+    }
+
+    // 4. Table cells (<td>, <th>)
+    if (tag === 'td' || tag === 'th') {
+      const text = getBlockProseText(el);
+      const cellDir = getTextDirection(text, docDefaultDir, tag);
+      el.setAttribute('dir', cellDir);
+      el.setAttribute('data-bidi-auto', 'true');
+      return;
+    }
+
+    // 5. Blockquotes (<blockquote>)
+    if (tag === 'blockquote') {
+      const parentList = el.closest('ul, ol') as HTMLElement | null;
+      if (parentList) {
+        const parentDirAttr = parentList.getAttribute('dir');
+        const listDir: Direction =
+          parentDirAttr === 'rtl' || parentDirAttr === 'ltr' ? parentDirAttr : docDefaultDir;
+        el.setAttribute('dir', listDir);
+        el.setAttribute('data-bidi-auto', 'true');
+        el.style.textAlign = listDir === 'rtl' ? 'right' : 'left';
+      } else {
+        const text = getBlockProseText(el);
+        const bqDir = getTextDirection(text, docDefaultDir, tag);
+        el.setAttribute('dir', bqDir);
+        el.setAttribute('data-bidi-auto', 'true');
+        el.style.textAlign = bqDir === 'rtl' ? 'right' : 'left';
+      }
+      return;
+    }
+
+    // 6. Headings (<h1>–<h6>): text dir from content, alignment from document direction
+    if (HEADING_TAGS.has(tag)) {
+      const text = getBlockProseText(el);
+      const headingDir = getTextDirection(text, docDefaultDir, tag);
+      el.setAttribute('dir', headingDir);
+      el.setAttribute('data-bidi-auto', 'true');
+      el.style.textAlign = docDefaultDir === 'rtl' ? 'right' : 'left';
+      return;
+    }
+
+    // 7. Paragraphs (<p>): independent text dir and alignment from own content
+    if (tag === 'p') {
+      const text = getBlockProseText(el);
+      const pDir = getTextDirection(text, docDefaultDir, tag);
+      el.setAttribute('dir', pDir);
+      el.setAttribute('data-bidi-auto', 'true');
+      el.style.textAlign = pDir === 'rtl' ? 'right' : 'left';
     }
   });
 }

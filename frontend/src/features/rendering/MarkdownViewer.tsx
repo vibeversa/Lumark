@@ -10,7 +10,7 @@ import { rehypeScopedCss } from './security/cssSanitizer';
 import { rehypeAutoDirection } from '../direction/autoDirectionPlugin';
 import {
   useDirectionPreference,
-  detectFirstStrongDirection,
+  detectDocumentDirection,
   applyDominanceDirection,
   type DirectionPreference,
 } from '../direction/autoDirection';
@@ -331,7 +331,7 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
     if (activePref === 'rtl' || activePref === 'ltr') {
       return activePref;
     }
-    return detectFirstStrongDirection(rawMarkdown, { fallback: 'ltr' }) ?? 'ltr';
+    return detectDocumentDirection(rawMarkdown, 'ltr');
   }, [activePref, rawMarkdown]);
 
   const contentRef = React.useRef<HTMLElement | null>(null);
