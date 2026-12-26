@@ -43,7 +43,7 @@ export const LTR_LATIN_ALPHABET_REGEX = /[a-zA-Z]/g;
 
 const URL_REGEX = /https?:\/\/\S+|www\.\S+/gi;
 const FILE_PATH_REGEX = /(?:^|\s)(?:\.{0,2}\/|~\/|[A-Za-z]:\\)[\w.\-/\\]+/g;
-const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+const EMAIL_REGEX = /(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const RTL_WORD_REGEX = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/;
 const LTR_WORD_REGEX = /[a-zA-Z]+/;
 
@@ -58,10 +58,11 @@ export const RTL_WORD_THRESHOLD = 0.3;
  * Removes URLs, emails, and file paths so technical tokens do not skew direction detection.
  */
 export function stripNonProseTokens(text: string): string {
-  return text
-    .replace(URL_REGEX, ' ')
-    .replace(EMAIL_REGEX, ' ')
-    .replace(FILE_PATH_REGEX, ' ');
+  let result = text.replace(URL_REGEX, ' ');
+  if (result.includes('@')) {
+    result = result.replace(EMAIL_REGEX, ' ');
+  }
+  return result.replace(FILE_PATH_REGEX, ' ');
 }
 
 /**
