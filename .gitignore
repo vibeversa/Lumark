@@ -39,6 +39,7 @@ build/linux/appimage/build/
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 
 # Environment files and secrets
+.secrets/
 .env
 .env.*
 !.env.example
