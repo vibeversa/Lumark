@@ -500,7 +500,15 @@ jobs:
             echo
             echo "## Notice"
             echo
-            echo "Builds are currently unsigned. Verify your download against \`SHA256SUMS.txt\` first. Windows SmartScreen: **More info > Run anyway**. macOS Gatekeeper: right-click **Open**. Ubuntu 24.04+ AppImage may need \`libfuse2t64\`."
+            echo "Linux release checksums are signed with GPG. Windows and macOS binaries are currently not Authenticode/code-signed. Verify your downloads against SHA256SUMS.txt first."
+            echo
+            echo "## Code signing policy"
+            echo
+            echo "Free code signing provided by SignPath.io, certificate by SignPath Foundation."
+            echo
+            echo "Lumark's Windows and macOS release binaries are currently not Authenticode/code-signed. The project is applying for SignPath Foundation code signing for future Windows releases. All signing requests will be manually reviewed and approved by the project maintainer."
+            echo
+            echo "For details about project roles, signing procedures, and privacy commitments, see the [Code signing policy](https://github.com/vibeversa/Lumark#code-signing-policy)."
             echo
             echo "[Installation Notes](https://github.com/${REPO}/blob/v${VERSION}/README.md#installation-notes) · [Changelog](https://github.com/${REPO}/blob/v${VERSION}/CHANGELOG.md)"
           } > release-body.md

@@ -117,6 +117,26 @@ Bug reports, suggestions, and contributions are welcome. Please read [CONTRIBUTI
 
 Please use [GitHub Security Advisories](https://github.com/vibeversa/Lumark/security/advisories/new) for private vulnerability reports. See [SECURITY.md](SECURITY.md) for the disclosure policy.
 
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+### Team roles
+
+Lumark is currently maintained by a single project maintainer.
+
+- **Authors:** The project maintainer, responsible for source code, development, and release builds.
+- **Reviewers:** The project maintainer is responsible for reviewing contributions from non-committers before merging.
+- **Approvers:** The project maintainer, responsible for reviewing and manually approving every code-signing request.
+
+All project roles are currently assigned to the sole maintainer.
+
+### Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+See the [Security and Privacy Specification](docs/security.md) for details about Lumark's privacy and security practices.
+
 ## License
 
 Distributed under the [MIT License](LICENSE).
@@ -124,3 +144,4 @@ Distributed under the [MIT License](LICENSE).
 ## Acknowledgments
 
 Lumark is built with open-source projects including [Wails](https://wails.io/), [React](https://react.dev/), [Vite](https://vitejs.dev/), [KaTeX](https://katex.org/), [Mermaid](https://mermaid.js.org/), and [Shiki](https://shiki.style/).
+
