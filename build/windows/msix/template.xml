@@ -8,27 +8,27 @@
         AllowPromptForPassword="false">
     </Settings>
     <Installer
-        Path="markdown-viewer"
+        Path="Lumark.exe"
         Arguments=""
-        InstallLocation="C:\Program Files\Markdown Viewer\Markdown Viewer">
+        InstallLocation="C:\Program Files\Mehrivan\Lumark">
     </Installer>
     <PackageInformation
-        PackageName="Markdown Viewer"
-        PackageDisplayName="Markdown Viewer"
-        PublisherName="CN=Markdown Viewer"
-        PublisherDisplayName="Markdown Viewer"
+        PackageName="Mehrivan.Lumark"
+        PackageDisplayName="Lumark"
+        PublisherName="CN=C827BB19-D2E2-43B4-AEE7-ED694E328067"
+        PublisherDisplayName="Mehrivan"
         Version="0.1.0.0"
-        PackageDescription="A fast, cross-platform Markdown Viewer">
+        PackageDescription="A fast, cross-platform desktop Markdown reader">
         <Capabilities>
             <Capability Name="runFullTrust" />
             
         </Capabilities>
         <Applications>
             <Application
-                Id="com.markdownviewer.app"
-                Description="A fast, cross-platform Markdown Viewer"
-                DisplayName="Markdown Viewer"
-                ExecutableName="markdown-viewer"
+                Id="Lumark"
+                Description="A fast, cross-platform desktop Markdown reader"
+                DisplayName="Lumark"
+                ExecutableName="Lumark.exe"
                 EntryPoint="Windows.FullTrustApplication">
                 
             </Application>
@@ -41,13 +41,13 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>Markdown Viewer</DisplayName>
-            <PublisherDisplayName>Markdown Viewer</PublisherDisplayName>
-            <Description>A fast, cross-platform Markdown Viewer</Description>
+            <DisplayName>Lumark</DisplayName>
+            <PublisherDisplayName>Mehrivan</PublisherDisplayName>
+            <Description>A fast, cross-platform desktop Markdown reader</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>
-    <SaveLocation PackagePath="markdown-viewer.msix" />
+    <SaveLocation PackagePath="Lumark-x64.msix" />
     <PackageIntegrity>
         <CertificatePath></CertificatePath>
     </PackageIntegrity>

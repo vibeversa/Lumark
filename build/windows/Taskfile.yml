@@ -155,6 +155,17 @@ tasks:
       PUBLISHER: '{{.PUBLISHER | default ""}}'
       USE_MSIX_TOOL: '{{.USE_MSIX_TOOL | default "false"}}'
 
+  create:msix:store:
+    summary: Creates an unsigned Microsoft Store MSIX package (x64) using MakeAppx.exe directly
+    deps:
+      - task: build
+    platforms: [windows]
+    cmds:
+      - powershell -NoProfile -ExecutionPolicy Bypass -File "{{.ROOT_DIR}}\build\windows\msix\pack-msix.ps1"{{if .VERSION}} -Version "{{.VERSION}}"{{end}}{{if .OUTPUT_PATH}} -OutputPath "{{.OUTPUT_PATH}}"{{end}}
+    vars:
+      VERSION: '{{.VERSION | default ""}}'
+      OUTPUT_PATH: '{{.OUTPUT_PATH | default ""}}'
+
   install:msix:tools:
     summary: Installs tools required for MSIX packaging
     cmds:

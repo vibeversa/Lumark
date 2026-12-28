@@ -1,0 +1,218 @@
+name: Windows MSIX Test Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional package version (e.g. 0.1.0 or 0.1.0.0). Leave empty to use build/config.yml.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-msix:
+    name: Build & Validate Windows x64 MSIX
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.34
+
+      - name: Build Wails App
+        run: wails3 build
+
+      - name: Resolve MSIX Version and Output Filename
+        id: msix
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+
+          $rawVersion = $env:INPUT_VERSION.Trim()
+          if ([string]::IsNullOrWhiteSpace($rawVersion)) {
+            $inInfo = $false
+            $matchesFound = @()
+            foreach ($line in Get-Content -LiteralPath "build\config.yml" -Encoding UTF8) {
+              if ($line -match '^info:\s*(#.*)?$') {
+                $inInfo = $true
+                continue
+              }
+              if ($inInfo -and $line -match '^\S') {
+                $inInfo = $false
+              }
+              if ($inInfo -and $line -match '^\s+version:\s*"?([^"#\s]+)"?\s*(#.*)?$') {
+                $matchesFound += $Matches[1]
+              }
+            }
+            if ($matchesFound.Count -ne 1) {
+              throw "Could not uniquely determine info.version from build\config.yml."
+            }
+            $fileVersion = $matchesFound[0]
+          } else {
+            $fileVersion = $rawVersion
+          }
+
+          $fileVersion = $fileVersion -replace '^v', ''
+          if ($fileVersion -match '^(\d+\.\d+\.\d+)$') {
+            $fourPart = "$fileVersion.0"
+          } elseif ($fileVersion -match '^(\d+\.\d+\.\d+\.\d+)$') {
+            $fourPart = $fileVersion
+          } else {
+            throw "Invalid version '$fileVersion'. Expected Major.Minor.Build or Major.Minor.Build.Revision."
+          }
+
+          $msixName = "lumark_${fileVersion}_windows_amd64.msix".ToLowerInvariant()
+          "file_version=$fileVersion" >> $env:GITHUB_OUTPUT
+          "four_part_version=$fourPart" >> $env:GITHUB_OUTPUT
+          "msix_name=$msixName" >> $env:GITHUB_OUTPUT
+          Write-Host "Resolved version='$fileVersion', 4-part='$fourPart', output='bin\$msixName'"
+
+      - name: Build Unsigned MSIX Package
+        shell: powershell
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          MSIX_NAME: ${{ steps.msix.outputs.msix_name }}
+        run: |
+          $argsList = @(
+            "-NoProfile",
+            "-ExecutionPolicy", "Bypass",
+            "-File", "build\windows\msix\pack-msix.ps1",
+            "-OutputPath", "bin\$env:MSIX_NAME"
+          )
+          if (-not [string]::IsNullOrWhiteSpace($env:INPUT_VERSION)) {
+            $argsList += @("-Version", $env:INPUT_VERSION.Trim())
+          }
+          & powershell @argsList
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Validate MSIX Archive Contents and Manifest
+        shell: pwsh
+        env:
+          MSIX_NAME: ${{ steps.msix.outputs.msix_name }}
+          EXPECTED_VERSION: ${{ steps.msix.outputs.four_part_version }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+
+          $msixPath = (Resolve-Path -LiteralPath "bin\$env:MSIX_NAME").Path
+          if (-not (Test-Path -LiteralPath $msixPath -PathType Leaf)) {
+            throw "MSIX file not found: $msixPath"
+          }
+          $size = (Get-Item -LiteralPath $msixPath).Length
+          if ($size -le 0) {
+            throw "MSIX file is empty: $msixPath"
+          }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($msixPath)
+          try {
+            $entries = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+
+            $requiredEntries = @(
+              "AppxManifest.xml",
+              "Lumark.exe",
+              "Assets/StoreLogo.png",
+              "Assets/Square44x44Logo.png",
+              "Assets/Square150x150Logo.png",
+              "Assets/Wide310x150Logo.png",
+              "Assets/SplashScreen.png"
+            )
+            foreach ($req in $requiredEntries) {
+              if ($entries -notcontains $req) {
+                throw "Missing required MSIX entry: $req"
+              }
+            }
+            if ($entries -contains "Assets/AppIcon.png") {
+              throw "Unexpected unused asset found in MSIX archive: Assets/AppIcon.png"
+            }
+
+            $manifestEntry = $zip.GetEntry("AppxManifest.xml")
+            if ($null -eq $manifestEntry) {
+              throw "Could not read AppxManifest.xml from MSIX archive."
+            }
+            $reader = New-Object System.IO.StreamReader($manifestEntry.Open())
+            try {
+              $manifestText = $reader.ReadToEnd()
+            } finally {
+              $reader.Dispose()
+            }
+
+            [xml]$doc = $manifestText
+            $ns = New-Object System.Xml.XmlNamespaceManager($doc.NameTable)
+            $ns.AddNamespace("f", "http://schemas.microsoft.com/appx/manifest/foundation/windows10")
+            $ns.AddNamespace("uap", "http://schemas.microsoft.com/appx/manifest/uap/windows10")
+            $ns.AddNamespace("rescap", "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities")
+
+            $identity = $doc.SelectSingleNode("/f:Package/f:Identity", $ns)
+            if ($null -eq $identity) { throw "Missing <Identity> in packaged AppxManifest.xml." }
+            if ($identity.GetAttribute("Name") -ne "Mehrivan.Lumark") {
+              throw "Unexpected Identity/@Name: $($identity.GetAttribute('Name'))"
+            }
+            if ($identity.GetAttribute("Publisher") -ne "CN=C827BB19-D2E2-43B4-AEE7-ED694E328067") {
+              throw "Unexpected Identity/@Publisher: $($identity.GetAttribute('Publisher'))"
+            }
+            if ($identity.GetAttribute("ProcessorArchitecture") -ne "x64") {
+              throw "Unexpected Identity/@ProcessorArchitecture: $($identity.GetAttribute('ProcessorArchitecture'))"
+            }
+            $pkgVersion = $identity.GetAttribute("Version")
+            if ($pkgVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $pkgVersion -ne $env:EXPECTED_VERSION) {
+              throw "Unexpected Identity/@Version: '$pkgVersion' (expected '$env:EXPECTED_VERSION')."
+            }
+            foreach ($seg in $pkgVersion.Split('.')) {
+              if ([int]$seg -lt 0 -or [int]$seg -gt 65535) {
+                throw "Version segment out of range in '$pkgVersion'."
+              }
+            }
+
+            $pubDisplay = $doc.SelectSingleNode("/f:Package/f:Properties/f:PublisherDisplayName", $ns)
+            if ($null -eq $pubDisplay -or $pubDisplay.InnerText -ne "Mehrivan") {
+              throw "Unexpected PublisherDisplayName."
+            }
+
+            $app = $doc.SelectSingleNode("/f:Package/f:Applications/f:Application", $ns)
+            if ($null -eq $app -or $app.GetAttribute("Id") -ne "Lumark" -or $app.GetAttribute("Executable") -ne "Lumark.exe") {
+              throw "Unexpected Application Id or Executable in packaged AppxManifest.xml."
+            }
+
+            $capsNode = $doc.SelectSingleNode("/f:Package/f:Capabilities", $ns)
+            $capElements = @($capsNode.ChildNodes | Where-Object { $_.NodeType -eq [System.Xml.XmlNodeType]::Element })
+            if ($capElements.Count -ne 1 -or $capElements[0].LocalName -ne "Capability" -or $capElements[0].GetAttribute("Name") -ne "runFullTrust") {
+              throw "Unexpected capabilities in packaged AppxManifest.xml."
+            }
+
+            Write-Host "MSIX validation PASSED: $msixPath ($size bytes, Version=$pkgVersion, Identity=Mehrivan.Lumark, AppId=Lumark, Arch=x64)"
+          } finally {
+            $zip.Dispose()
+          }
+
+      - name: Upload MSIX Test Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumark-windows-msix-test
+          path: bin/${{ steps.msix.outputs.msix_name }}
+          if-no-files-found: error
