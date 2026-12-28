@@ -22,6 +22,8 @@ jobs:
       version: ${{ steps.vars.outputs.version }}
       base_name: ${{ steps.vars.outputs.base_name }}
       windows_installer: ${{ steps.vars.outputs.windows_installer }}
+      windows_msix: ${{ steps.vars.outputs.windows_msix }}
+      msix_supported: ${{ steps.vars.outputs.msix_supported }}
       macos_dmg: ${{ steps.vars.outputs.macos_dmg }}
       macos_zip: ${{ steps.vars.outputs.macos_zip }}
       linux_appimage: ${{ steps.vars.outputs.linux_appimage }}
@@ -55,9 +57,33 @@ jobs:
           LINUX_DEB="${BASE_NAME}_linux_amd64.deb"
           LINUX_RPM="${BASE_NAME}_linux_amd64.rpm"
 
+          # MSIX requires a strictly numeric 3-part or 4-part version (each segment 0..65535)
+          MSIX_SUPPORTED="false"
+          WIN_MSIX=""
+          if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            VALID_SEGMENTS="true"
+            IFS='.' read -ra VER_PARTS <<< "${VERSION}"
+            for seg in "${VER_PARTS[@]}"; do
+              if [ "$((10#${seg}))" -lt 0 ] || [ "$((10#${seg}))" -gt 65535 ]; then
+                VALID_SEGMENTS="false"
+              fi
+            done
+            if [ "${VALID_SEGMENTS}" = "true" ]; then
+              MSIX_SUPPORTED="true"
+              WIN_MSIX="${BASE_NAME}_windows_amd64.msix"
+            fi
+          fi
+          if [ "${MSIX_SUPPORTED}" = "true" ]; then
+            echo "MSIX packaging enabled: ${WIN_MSIX}"
+          else
+            echo "MSIX packaging skipped: version '${VERSION}' is not a valid numeric MSIX version."
+          fi
+
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "base_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
           echo "windows_installer=${WIN_INSTALLER}" >> "$GITHUB_OUTPUT"
+          echo "windows_msix=${WIN_MSIX}" >> "$GITHUB_OUTPUT"
+          echo "msix_supported=${MSIX_SUPPORTED}" >> "$GITHUB_OUTPUT"
           echo "macos_dmg=${MAC_DMG}" >> "$GITHUB_OUTPUT"
           echo "macos_zip=${MAC_ZIP}" >> "$GITHUB_OUTPUT"
           echo "linux_appimage=${LINUX_APPIMAGE}" >> "$GITHUB_OUTPUT"
@@ -283,11 +309,136 @@ jobs:
       #     certificate-profile-name: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE_NAME }}
       #     files: bin/${{ needs.prepare.outputs.windows_installer }}
 
+      - name: Build Unsigned MSIX Package
+        if: needs.prepare.outputs.msix_supported == 'true'
+        shell: powershell
+        env:
+          MSIX_NAME: ${{ needs.prepare.outputs.windows_msix }}
+        run: |
+          & powershell `
+            -NoProfile `
+            -ExecutionPolicy Bypass `
+            -File "build\windows\msix\pack-msix.ps1" `
+            -Version "$env:VERSION" `
+            -OutputPath "bin\$env:MSIX_NAME"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Validate MSIX Archive Contents and Manifest
+        if: needs.prepare.outputs.msix_supported == 'true'
+        shell: pwsh
+        env:
+          MSIX_NAME: ${{ needs.prepare.outputs.windows_msix }}
+          RAW_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+
+          $expectedVersion = if ($env:RAW_VERSION -match '^\d+\.\d+\.\d+$') {
+            "$env:RAW_VERSION.0"
+          } else {
+            $env:RAW_VERSION
+          }
+
+          $msixPath = (Resolve-Path -LiteralPath "bin\$env:MSIX_NAME").Path
+          if (-not (Test-Path -LiteralPath $msixPath -PathType Leaf)) {
+            throw "MSIX file not found: $msixPath"
+          }
+          $size = (Get-Item -LiteralPath $msixPath).Length
+          if ($size -le 0) {
+            throw "MSIX file is empty: $msixPath"
+          }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($msixPath)
+          try {
+            $entries = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+            $requiredEntries = @(
+              "AppxManifest.xml",
+              "Lumark.exe",
+              "Assets/StoreLogo.png",
+              "Assets/Square44x44Logo.png",
+              "Assets/Square150x150Logo.png",
+              "Assets/Wide310x150Logo.png",
+              "Assets/SplashScreen.png"
+            )
+            foreach ($req in $requiredEntries) {
+              if ($entries -notcontains $req) {
+                throw "Missing required MSIX entry: $req"
+              }
+            }
+            if ($entries -contains "Assets/AppIcon.png") {
+              throw "Unexpected unused asset found in MSIX archive: Assets/AppIcon.png"
+            }
+
+            $manifestEntry = $zip.GetEntry("AppxManifest.xml")
+            if ($null -eq $manifestEntry) {
+              throw "Could not read AppxManifest.xml from MSIX archive."
+            }
+            $reader = New-Object System.IO.StreamReader($manifestEntry.Open())
+            try {
+              $manifestText = $reader.ReadToEnd()
+            } finally {
+              $reader.Dispose()
+            }
+
+            [xml]$doc = $manifestText
+            $ns = New-Object System.Xml.XmlNamespaceManager($doc.NameTable)
+            $ns.AddNamespace("f", "http://schemas.microsoft.com/appx/manifest/foundation/windows10")
+            $ns.AddNamespace("uap", "http://schemas.microsoft.com/appx/manifest/uap/windows10")
+            $ns.AddNamespace("rescap", "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities")
+
+            $identity = $doc.SelectSingleNode("/f:Package/f:Identity", $ns)
+            if ($null -eq $identity) { throw "Missing <Identity> in packaged AppxManifest.xml." }
+            if ($identity.GetAttribute("Name") -ne "Mehrivan.Lumark") {
+              throw "Unexpected Identity/@Name: $($identity.GetAttribute('Name'))"
+            }
+            if ($identity.GetAttribute("Publisher") -ne "CN=C827BB19-D2E2-43B4-AEE7-ED694E328067") {
+              throw "Unexpected Identity/@Publisher: $($identity.GetAttribute('Publisher'))"
+            }
+            if ($identity.GetAttribute("ProcessorArchitecture") -ne "x64") {
+              throw "Unexpected Identity/@ProcessorArchitecture: $($identity.GetAttribute('ProcessorArchitecture'))"
+            }
+            $pkgVersion = $identity.GetAttribute("Version")
+            if ($pkgVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $pkgVersion -ne $expectedVersion) {
+              throw "Unexpected Identity/@Version: '$pkgVersion' (expected '$expectedVersion')."
+            }
+
+            $pubDisplay = $doc.SelectSingleNode("/f:Package/f:Properties/f:PublisherDisplayName", $ns)
+            if ($null -eq $pubDisplay -or $pubDisplay.InnerText -ne "Mehrivan") {
+              throw "Unexpected PublisherDisplayName."
+            }
+
+            $app = $doc.SelectSingleNode("/f:Package/f:Applications/f:Application", $ns)
+            if ($null -eq $app -or $app.GetAttribute("Id") -ne "Lumark" -or $app.GetAttribute("Executable") -ne "Lumark.exe") {
+              throw "Unexpected Application Id or Executable in packaged AppxManifest.xml."
+            }
+
+            $capsNode = $doc.SelectSingleNode("/f:Package/f:Capabilities", $ns)
+            $capElements = @($capsNode.ChildNodes | Where-Object { $_.NodeType -eq [System.Xml.XmlNodeType]::Element })
+            if ($capElements.Count -ne 1 -or $capElements[0].LocalName -ne "Capability" -or $capElements[0].GetAttribute("Name") -ne "runFullTrust") {
+              throw "Unexpected capabilities in packaged AppxManifest.xml."
+            }
+
+            Write-Host "MSIX validation PASSED: $msixPath ($size bytes, Version=$pkgVersion, Identity=Mehrivan.Lumark, AppId=Lumark, Arch=x64)"
+          } finally {
+            $zip.Dispose()
+          }
+
       - name: Upload Windows Release Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-windows
           path: bin/${{ needs.prepare.outputs.windows_installer }}
+          if-no-files-found: error
+
+      - name: Upload Windows MSIX Release Artifact
+        if: needs.prepare.outputs.msix_supported == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-msix
+          path: bin/${{ needs.prepare.outputs.windows_msix }}
           if-no-files-found: error
 
   build-macos:
@@ -408,6 +559,7 @@ jobs:
   publish-release:
     name: Create GitHub Release
     needs: [prepare, build-linux, build-windows, build-macos]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -465,6 +617,8 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           REPO: ${{ github.repository }}
           WINDOWS_INSTALLER: ${{ needs.prepare.outputs.windows_installer }}
+          WINDOWS_MSIX: ${{ needs.prepare.outputs.windows_msix }}
+          MSIX_SUPPORTED: ${{ needs.prepare.outputs.msix_supported }}
           MACOS_DMG: ${{ needs.prepare.outputs.macos_dmg }}
           MACOS_ZIP: ${{ needs.prepare.outputs.macos_zip }}
           LINUX_APPIMAGE: ${{ needs.prepare.outputs.linux_appimage }}
@@ -489,6 +643,9 @@ jobs:
             echo "| Platform | Architecture | Format | File |"
             echo "| :--- | :--- | :--- | :--- |"
             echo "| Windows | x64 | NSIS installer | \`${WINDOWS_INSTALLER}\` |"
+            if [ "${MSIX_SUPPORTED}" = "true" ]; then
+              echo "| Windows | x64 | MSIX package (unsigned, Microsoft Store) | \`${WINDOWS_MSIX}\` |"
+            fi
             echo "| macOS | Universal | Disk image | \`${MACOS_DMG}\` |"
             echo "| macOS | Universal | Zip archive | \`${MACOS_ZIP}\` |"
             echo "| Linux | x64 | AppImage | \`${LINUX_APPIMAGE}\` |"
@@ -500,7 +657,7 @@ jobs:
             echo
             echo "## Notice"
             echo
-            echo "Linux release checksums are signed with GPG. Windows and macOS binaries are currently not Authenticode/code-signed. Verify your downloads against SHA256SUMS.txt first."
+            echo "Linux release checksums are signed with GPG. Windows and macOS binaries are currently not Authenticode/code-signed. The Windows MSIX package is unsigned (intended for Microsoft Store submission); for direct download on Windows, use the NSIS installer (.exe). Verify your downloads against SHA256SUMS.txt first."
             echo
             echo "## Code signing policy"
             echo
@@ -515,6 +672,8 @@ jobs:
 
       - name: Validate Release Asset Filenames & Completeness
         working-directory: release-assets
+        env:
+          MSIX_SUPPORTED: ${{ needs.prepare.outputs.msix_supported }}
         run: |
           echo "=== CI Guard: Validating Asset Filenames & Completeness ==="
 
@@ -557,8 +716,12 @@ jobs:
             COUNT=$((COUNT + 1))
           done <<< "$TABLE_FILES"
 
-          if [ "$COUNT" -lt 7 ]; then
-            echo "ERROR: Expected at least 7 assets in release body table, but only found ${COUNT}!" >&2
+          EXPECTED_MIN=7
+          if [ "${MSIX_SUPPORTED}" = "true" ]; then
+            EXPECTED_MIN=8
+          fi
+          if [ "$COUNT" -lt "$EXPECTED_MIN" ]; then
+            echo "ERROR: Expected at least ${EXPECTED_MIN} assets in release body table, but only found ${COUNT}!" >&2
             exit 1
           fi
           echo "✓ Verified all ${COUNT} release body table assets exist among built assets."

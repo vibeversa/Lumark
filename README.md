@@ -32,7 +32,8 @@ Download the latest installer or portable package from the [GitHub Releases](htt
 
 | Platform | Package | Architecture |
 |---|---|---|
-| Windows | NSIS installer (`.exe`) | x64 |
+| Windows | NSIS installer (`.exe`) — recommended for direct download | x64 |
+| Windows | MSIX package (`.msix`) — unsigned Microsoft Store package | x64 |
 | macOS | Disk image (`.dmg`) or portable archive (`.zip`) | Universal (Apple Silicon and Intel) |
 | Debian / Ubuntu | `.deb` or `.AppImage` | x64 |
 | Fedora / RHEL / Rocky Linux* | `.rpm` | x64 |
