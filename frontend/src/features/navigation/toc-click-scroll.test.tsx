@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MarkdownViewer } from '../rendering/MarkdownViewer';
+import { TableOfContents, computeHeadingScrollTop } from './TableOfContents';
 import { defaultToastStore } from '../notifications';
 import { zoomController } from '../viewport/zoomController';
+import { clearAllTabViewStates, saveTabViewState, getTabViewState } from '../tabs/tabViewState';
 
 describe('Table of Contents Click Navigation & Native Scroll Alignment', () => {
   const originalMatchMedia = window.matchMedia;
@@ -278,6 +280,258 @@ More content
     expect(scrollToSpy).toHaveBeenCalledWith({
       top: 0,
       behavior: 'smooth',
+    });
+  });
+
+  it('scrolls the markdown container directly both downward and upward including nested headings (P3.1.7)', () => {
+    const markdown = `
+# Top Heading
+Intro
+
+## Nested Section
+Middle
+
+### Deep Heading
+Details
+
+## Bottom Heading
+End
+`;
+
+    render(<MarkdownViewer document={{ filename: 'bidir.md', content: markdown }} showToc={true} />);
+
+    const content = screen.getByTestId('markdown-content');
+    Object.defineProperty(content, 'scrollHeight', { value: 2400, configurable: true });
+    Object.defineProperty(content, 'clientHeight', { value: 600, configurable: true });
+    let currentScrollTop = 0;
+    Object.defineProperty(content, 'scrollTop', {
+      get: () => currentScrollTop,
+      set: (v: number) => {
+        currentScrollTop = v;
+      },
+      configurable: true,
+    });
+    const scrollToSpy = vi.fn(({ top }: { top: number }) => {
+      currentScrollTop = top;
+    });
+    content.scrollTo = scrollToSpy as unknown as typeof content.scrollTo;
+
+    content.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 600, left: 0, right: 400, width: 400, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+
+    const topHeading = document.getElementById('top-heading')!;
+    const deepHeading = document.getElementById('deep-heading')!;
+    const bottomHeading = document.getElementById('bottom-heading')!;
+
+    topHeading.getBoundingClientRect = () =>
+      ({ top: 40 - currentScrollTop, bottom: 80 - currentScrollTop, left: 0, right: 400, width: 400, height: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    deepHeading.getBoundingClientRect = () =>
+      ({ top: 900 - currentScrollTop, bottom: 940 - currentScrollTop, left: 0, right: 400, width: 400, height: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    bottomHeading.getBoundingClientRect = () =>
+      ({ top: 1700 - currentScrollTop, bottom: 1740 - currentScrollTop, left: 0, right: 400, width: 400, height: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+
+    // 1. Navigate top -> bottom
+    fireEvent.click(screen.getByTestId('toc-link-bottom-heading'));
+    expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 1700, behavior: 'smooth' });
+    expect(currentScrollTop).toBe(1700);
+
+    // 2. Navigate bottom -> nested deep heading (upward)
+    fireEvent.click(screen.getByTestId('toc-link-deep-heading'));
+    expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 900, behavior: 'smooth' });
+    expect(currentScrollTop).toBe(900);
+
+    // 3. Navigate deep heading -> top heading (upward)
+    fireEvent.click(screen.getByTestId('toc-link-top-heading'));
+    expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 40, behavior: 'smooth' });
+    expect(currentScrollTop).toBe(40);
+
+    // 4. Repeated click on same heading scrolls reliably again
+    currentScrollTop = 500;
+    fireEvent.click(screen.getByTestId('toc-link-top-heading'));
+    expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 40, behavior: 'smooth' });
+  });
+
+  describe('P3.1.8 Android TOC sheet scroll & zoom regression tests', () => {
+    beforeEach(() => {
+      clearAllTabViewStates();
+      document.documentElement.classList.add('android-runtime');
+      (window as unknown as { _wails?: { environment?: { OS?: string } } })._wails = {
+        environment: { OS: 'android' },
+      };
+    });
+
+    afterEach(() => {
+      document.documentElement.classList.remove('android-runtime');
+      delete (window as unknown as { _wails?: unknown })._wails;
+      clearAllTabViewStates();
+      vi.useRealTimers();
+    });
+
+    it('scrolls TOC list downward, upward, and retains list scroll position across close/reopen', () => {
+      const items = Array.from({ length: 40 }, (_, i) => ({
+        id: `heading-${i + 1}`,
+        text: `Heading ${i + 1}`,
+        level: 2 as const,
+      }));
+      const savedScrolls: number[] = [];
+
+      const { rerender } = render(
+        <TableOfContents
+          items={items}
+          isOpen={true}
+          autoScrollActiveItem={false}
+          initialScrollTop={0}
+          onScrollTopChange={(top) => savedScrolls.push(top)}
+        />
+      );
+
+      const rail = screen.getByTestId('toc-sidebar');
+      Object.defineProperty(rail, 'scrollHeight', { value: 2200, configurable: true });
+      Object.defineProperty(rail, 'clientHeight', { value: 420, configurable: true });
+
+      // Scroll downward
+      rail.scrollTop = 900;
+      fireEvent.scroll(rail);
+      expect(savedScrolls[savedScrolls.length - 1]).toBe(900);
+
+      // Scroll upward
+      rail.scrollTop = 320;
+      fireEvent.scroll(rail);
+      expect(savedScrolls[savedScrolls.length - 1]).toBe(320);
+
+      // Close and reopen: scroll position is retained
+      rerender(
+        <TableOfContents
+          items={items}
+          isOpen={false}
+          autoScrollActiveItem={false}
+          initialScrollTop={320}
+          onScrollTopChange={(top) => savedScrolls.push(top)}
+        />
+      );
+      expect(screen.queryByTestId('toc-sidebar')).toBeNull();
+
+      rerender(
+        <TableOfContents
+          items={items}
+          isOpen={true}
+          autoScrollActiveItem={false}
+          initialScrollTop={320}
+          onScrollTopChange={(top) => savedScrolls.push(top)}
+        />
+      );
+      expect(screen.getByTestId('toc-sidebar').scrollTop).toBe(320);
+    });
+
+    it('does not snap document scrollTop back when Android TOC sheet closes after heading click', async () => {
+      vi.useFakeTimers();
+      const rafCallbacks: FrameRequestCallback[] = [];
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+
+      const sections = Array.from({ length: 12 }, (_, i) => `## Section ${i + 1}\n\nParagraph ${i + 1}.`).join('\n\n');
+      const markdown = `# Top Title\n\n${sections}`;
+      saveTabViewState('tab-android-1', { scrollTop: 2200, tocScrollTop: 180 });
+
+      render(
+        <MarkdownViewer
+          tabId="tab-android-1"
+          document={{ filename: 'long.md', content: markdown }}
+        />
+      );
+
+      const content = screen.getByTestId('markdown-content');
+      Object.defineProperty(content, 'scrollHeight', { value: 3600, configurable: true });
+      Object.defineProperty(content, 'clientHeight', { value: 600, configurable: true });
+
+      let currentScrollTop = 2200;
+      Object.defineProperty(content, 'scrollTop', {
+        get: () => currentScrollTop,
+        set: (v: number) => {
+          currentScrollTop = v;
+        },
+        configurable: true,
+      });
+
+      // Simulate smooth scroll: scrollTo records target without updating scrollTop immediately
+      const scrollToSpy = vi.fn();
+      content.scrollTo = scrollToSpy as unknown as typeof content.scrollTo;
+      content.getBoundingClientRect = () =>
+        ({ top: 0, bottom: 600, left: 0, right: 400, width: 400, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+
+      const topHeading = document.getElementById('top-title')!;
+      topHeading.getBoundingClientRect = () =>
+        ({ top: 20 - currentScrollTop, bottom: 60 - currentScrollTop, left: 0, right: 400, width: 400, height: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+
+      // Flush initial mount rAF
+      act(() => {
+        rafCallbacks.splice(0).forEach((cb) => cb(0));
+      });
+      expect(currentScrollTop).toBe(2200);
+
+      // Open contextual toolbar -> open Contents sheet
+      fireEvent.click(screen.getByTestId('markdown-viewport'));
+      fireEvent.click(screen.getByTestId('ctx-toc-btn'));
+      expect(screen.getByTestId('toc-mobile-sheet')).toBeInTheDocument();
+
+      // Tap first heading (upward navigation from bottom)
+      fireEvent.click(screen.getByTestId('toc-link-top-title'));
+      expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 20, behavior: 'smooth' });
+
+      // Sheet closes via setTimeout(..., 0)
+      act(() => {
+        vi.advanceTimersByTime(10);
+      });
+      expect(screen.queryByTestId('toc-mobile-sheet')).toBeNull();
+
+      // Flush any rAF queued when sheet closed — MUST NOT restore old scrollTop (2200)!
+      act(() => {
+        rafCallbacks.splice(0).forEach((cb) => cb(16));
+      });
+      // Since no restore rAF ran when closing the TOC sheet, scrollTop was never forced back.
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(getTabViewState('tab-android-1')?.tocScrollTop).toBe(180);
+    });
+
+    it('computes accurate scroll positions at 50%, 100%, and 250% zoom and clamps bounds', () => {
+      const root = document.createElement('main');
+      const target = document.createElement('h2');
+      Object.defineProperty(root, 'scrollHeight', { value: 3000, configurable: true });
+      Object.defineProperty(root, 'clientHeight', { value: 600, configurable: true });
+      Object.defineProperty(root, 'scrollTop', { value: 400, configurable: true });
+      root.getBoundingClientRect = () =>
+        ({ top: 100, bottom: 700, left: 0, right: 400, width: 400, height: 600, x: 0, y: 100, toJSON: () => ({}) } as DOMRect);
+
+      // Suppose target is 600 layout px below container top -> scaled by zoom in viewport rects
+      const layoutDelta = 600;
+      for (const zoom of [0.5, 1.0, 2.5]) {
+        target.getBoundingClientRect = () =>
+          ({ top: 100 + layoutDelta * zoom, bottom: 140 + layoutDelta * zoom, left: 0, right: 400, width: 400, height: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+        expect(computeHeadingScrollTop(root, target, zoom)).toBeCloseTo(1000, 5);
+      }
+
+      // Clamps below 0
+      target.getBoundingClientRect = () =>
+        ({ top: -900, bottom: -860, left: 0, right: 400, width: 400, height: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+      expect(computeHeadingScrollTop(root, target, 1)).toBe(0);
+
+      // Clamps to max scroll (3000 - 600 = 2400)
+      target.getBoundingClientRect = () =>
+        ({ top: 5000, bottom: 5040, left: 0, right: 400, width: 400, height: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+      expect(computeHeadingScrollTop(root, target, 1)).toBe(2400);
+    });
+
+    it('handles missing heading IDs safely without throwing', () => {
+      render(
+        <TableOfContents
+          items={[{ id: 'does-not-exist', text: 'Missing Heading', level: 2 }]}
+          isOpen={true}
+          autoScrollActiveItem={false}
+        />
+      );
+      expect(() => fireEvent.click(screen.getByTestId('toc-link-does-not-exist'))).not.toThrow();
     });
   });
 });

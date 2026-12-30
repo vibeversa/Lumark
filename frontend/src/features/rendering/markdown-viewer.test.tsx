@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, act } from '@testing-library/react';
 import { MarkdownViewer } from './MarkdownViewer';
 
 describe('MarkdownViewer Component Integration (US-009.3)', () => {
@@ -152,5 +152,46 @@ Autolink test: Visit https://github.com/wailsapp/wails for questions.
 
     // Autolink
     expect(screen.getByRole('link', { name: 'https://github.com/wailsapp/wails' })).toBeInTheDocument();
+  });
+});
+
+describe('MarkdownViewer Android Compact Toolbar (P3.1.6)', () => {
+  afterEach(() => {
+    document.documentElement.classList.remove('android-runtime');
+    delete (window as unknown as { _wails?: unknown })._wails;
+  });
+
+  it('positions the Full button at the far right side after Print in LTR toolbar order', () => {
+    document.documentElement.classList.add('android-runtime');
+    (window as unknown as { _wails?: { environment?: { OS?: string } } })._wails = {
+      environment: { OS: 'android' },
+    };
+
+    render(
+      <MarkdownViewer
+        document={{
+          filename: 'sample.md',
+          filePath: '/docs/sample.md',
+          dir: '/docs',
+          content: '# Heading\n\nSome content.',
+        }}
+        onPrint={vi.fn()}
+      />
+    );
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('lumark:toggle-toolbar'));
+    });
+
+    const toolbar = screen.getByTestId('android-contextual-toolbar');
+    expect(toolbar).toHaveAttribute('dir', 'ltr');
+
+    const printBtn = screen.getByTestId('ctx-print-btn');
+    const fullBtn = screen.getByTestId('ctx-focus-btn');
+    const buttons = toolbar.querySelectorAll('button');
+    expect(buttons[buttons.length - 1]).toBe(fullBtn);
+    expect(
+      printBtn.compareDocumentPosition(fullBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 });

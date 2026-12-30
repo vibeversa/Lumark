@@ -1,5 +1,13 @@
 import { OpenTabOptions, TabItem, TabState, TabStatus } from './types';
-import { arePathsEqual, disambiguateTitles, extractPathDetails, normalizePath } from './tabUtils';
+import {
+  areDocumentsEqual,
+  arePathsEqual,
+  disambiguateTitles,
+  extractPathDetails,
+  normalizePath,
+  normalizeSourceUri,
+} from './tabUtils';
+import { clearAllTabViewStates, deleteTabViewState } from './tabViewState';
 
 export class TabStore {
   private state: TabState;
@@ -52,13 +60,20 @@ export class TabStore {
   public openTab = (options: OpenTabOptions, setActive: boolean = true): TabItem => {
     const shouldSetActive = options.setActive !== undefined ? options.setActive : setActive;
     const normalizedFilePath = normalizePath(options.filePath);
+    const normalizedSourceUri = normalizeSourceUri(options.sourceUri) || undefined;
 
-    // 1. Check if already open
-    const existingIndex = this.state.tabs.findIndex((t) => arePathsEqual(t.filePath, normalizedFilePath));
+    // 1. Check if already open (by source URI, URI-keyed cache bucket, or normalized path)
+    const existingIndex = this.state.tabs.findIndex((t) =>
+      areDocumentsEqual(
+        { filePath: t.filePath, sourceUri: t.sourceUri },
+        { filePath: normalizedFilePath, sourceUri: normalizedSourceUri }
+      )
+    );
     if (existingIndex !== -1) {
       const existingTab = this.state.tabs[existingIndex];
       const updatedTab: TabItem = {
         ...existingTab,
+        sourceUri: normalizedSourceUri ?? existingTab.sourceUri,
         content: options.content !== undefined ? options.content : existingTab.content,
         status: options.status || existingTab.status,
         errorMessage: options.errorMessage !== undefined ? options.errorMessage : existingTab.errorMessage,
@@ -86,6 +101,7 @@ export class TabStore {
     const newTab: TabItem = {
       id: tabId,
       filePath: normalizedFilePath,
+      sourceUri: normalizedSourceUri,
       filename,
       parentDir,
       displayTitle: filename,
@@ -193,6 +209,7 @@ export class TabStore {
       activeTabId: nextActiveId,
     };
 
+    deleteTabViewState(tabId);
     this.notify();
   };
 
@@ -262,6 +279,7 @@ export class TabStore {
       tabs: [],
       activeTabId: null,
     };
+    clearAllTabViewStates();
     this.notify();
   };
 }

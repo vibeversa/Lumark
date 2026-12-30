@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { calculateReadingProgress } from './readingProgress';
 import './reading-scrollbar.css';
 
 export interface ReadingScrollbarProps {
@@ -34,15 +35,15 @@ export const ReadingScrollbar: React.FC<ReadingScrollbarProps> = ({
     const { scrollTop = 0, scrollHeight = 0, clientHeight = 0 } = el;
     const maxScroll = scrollHeight - clientHeight;
     const trackHeight = track && track.clientHeight > 0 ? track.clientHeight : (clientHeight || 300);
+    const { progress: currentPercent, hasOverflow } = calculateReadingProgress(el);
 
-    if (maxScroll <= 0) {
+    if (!hasOverflow) {
       setProgress(0);
       setThumbTop(0);
       setThumbHeight(trackHeight);
       return;
     }
 
-    const currentPercent = Math.min(100, Math.max(0, Math.round((scrollTop / maxScroll) * 100)));
     setProgress(currentPercent);
 
     const calculatedThumbHeight = Math.max(28, Math.round((clientHeight / scrollHeight) * trackHeight));

@@ -3,6 +3,7 @@ export type TabStatus = 'ready' | 'loading' | 'error' | 'missing';
 export interface TabItem {
   id: string;
   filePath: string;
+  sourceUri?: string;
   filename: string;
   parentDir: string;
   displayTitle: string;
@@ -21,6 +22,7 @@ export interface TabState {
 
 export interface OpenTabOptions {
   filePath: string;
+  sourceUri?: string;
   filename?: string;
   parentDir?: string;
   content?: string;

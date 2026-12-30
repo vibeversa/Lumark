@@ -83,8 +83,17 @@ export class RecentsStore {
   public async load(): Promise<RecentFileItem[]> {
     try {
       const loaded = await this.adapter.getRecentFiles();
-      if (loaded) {
-        this.items = [...loaded];
+      if (Array.isArray(loaded)) {
+        this.items = loaded
+          .filter((it) => Boolean(it && typeof it.filePath === 'string' && it.filePath.trim()))
+          .map((it) => {
+            const parts = it.filePath.replace(/\\/g, '/').split('/').filter(Boolean);
+            const fallbackName = parts.length > 0 ? parts[parts.length - 1] : 'document.md';
+            return {
+              ...it,
+              filename: it.filename && it.filename.trim() ? it.filename : fallbackName,
+            };
+          });
       }
     } catch (err) {
       console.warn('Failed to load recent files from backend adapter:', err);

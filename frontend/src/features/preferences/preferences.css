@@ -510,3 +510,232 @@
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   Android Runtime SettingsModal — Full-Screen Page (P3.1.6, strictly scoped)
+   ========================================================================== */
+
+@keyframes settings-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+html.android-runtime .settings-modal-backdrop,
+html.android-runtime .modal-backdrop {
+  align-items: stretch;
+  justify-content: stretch;
+  flex-direction: column;
+  padding: 0;
+  background-color: var(--bg-modal);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+}
+
+html.android-runtime .settings-modal-container,
+html.android-runtime .settings-modal {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: 100%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: var(--bg-modal);
+  animation: settings-page-enter 0.16s ease-out;
+  box-sizing: border-box;
+}
+
+html.android-runtime .settings-modal-header,
+html.android-runtime .modal-header {
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+  background-color: var(--bg-chrome);
+}
+
+html.android-runtime .settings-modal-body,
+html.android-runtime .modal-body {
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px));
+  gap: 16px;
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+html.android-runtime .seg-btn {
+  min-height: 42px;
+  height: auto;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+html.android-runtime .range-slider {
+  height: 8px;
+}
+
+html.android-runtime .range-slider::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+}
+
+html.android-runtime .setting-toggles-card .setting-toggle-row,
+html.android-runtime .setting-toggle-row {
+  min-height: 48px;
+  padding: 10px 14px;
+}
+
+html.android-runtime .toggle-switch {
+  width: 46px;
+  height: 26px;
+}
+
+html.android-runtime .toggle-thumb {
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+}
+
+html.android-runtime .toggle-switch input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(20px);
+}
+
+/* Dedicated destructive Reset card below settings controls */
+html.android-runtime .settings-reset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: 10px;
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+}
+
+html.android-runtime .settings-reset-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+html.android-runtime .settings-reset-card-actions {
+  display: flex;
+  align-items: center;
+}
+
+html.android-runtime .settings-reset-card .btn-reset-minimal {
+  margin-left: 0;
+  border: 1px solid var(--danger-border);
+  background-color: transparent;
+  color: var(--danger-text);
+  padding: 0 14px;
+}
+
+html.android-runtime .settings-reset-card .settings-confirmation-group {
+  width: 100%;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+/* Fixed Bottom Footer: Back (secondary) & Save (primary) */
+html.android-runtime .settings-modal-footer,
+html.android-runtime .modal-footer {
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 12px;
+  flex-shrink: 0;
+  background-color: var(--bg-chrome);
+}
+
+html.android-runtime .settings-back-btn,
+html.android-runtime .settings-save-btn {
+  flex: 1 1 0;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+html.android-runtime .settings-back-btn {
+  background-color: var(--bg-control);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+
+html.android-runtime .settings-back-btn:active {
+  background-color: var(--bg-chrome-hover);
+}
+
+html.android-runtime .settings-save-btn {
+  border: none;
+  background-color: var(--accent-teal);
+  color: var(--btn-primary-text);
+  box-shadow: var(--shadow-button);
+}
+
+html.android-runtime .settings-save-btn:active {
+  background-color: var(--accent-teal-hover);
+}
+
+html.android-runtime .btn-reset-minimal,
+html.android-runtime .settings-confirm-btn,
+html.android-runtime .settings-cancel-btn {
+  min-height: 42px;
+}
+
+/* Hide desktop-only Content Width setting on Android (state value preserved) */
+html.android-runtime .settings-content-width-block {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  html.android-runtime .settings-modal-header,
+  html.android-runtime .modal-header {
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+    padding-bottom: 8px;
+  }
+
+  html.android-runtime .settings-modal-body,
+  html.android-runtime .modal-body {
+    padding-top: 12px;
+    padding-bottom: 16px;
+    gap: 12px;
+  }
+
+  html.android-runtime .settings-modal-footer,
+  html.android-runtime .modal-footer {
+    padding-top: 8px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.android-runtime .settings-modal-backdrop,
+  html.android-runtime .modal-backdrop,
+  html.android-runtime .settings-modal-container,
+  html.android-runtime .settings-modal {
+    animation: none;
+  }
+}

@@ -13,6 +13,7 @@ export interface SettingsDTO {
     "defaultZoom": number;
     "restoreOpenTabs": boolean;
     "openTabs"?: string[] | null;
+    "lastActiveTab"?: string;
     "maxRecentFiles": number;
     "showToc"?: boolean | null;
     "tocPosition"?: string;

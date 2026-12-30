@@ -49,7 +49,7 @@ jobs:
           BASE_NAME="lumark_${VERSION}"
 
           # Target asset names deriving from BASE_NAME
-          WIN_INSTALLER="${BASE_NAME}_windows_amd64_setup.exe"
+          WIN_INSTALLER="${BASE_NAME}_windows_amd64.exe"
           MAC_DMG="${BASE_NAME}_macos_universal.dmg"
           MAC_ZIP="${BASE_NAME}_macos_universal.zip"
           LINUX_APPIMAGE="${BASE_NAME}_linux_amd64.AppImage"

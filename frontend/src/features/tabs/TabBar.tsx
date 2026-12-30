@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { TabItem as TabItemData } from './types';
 import { TabItem } from './TabItem';
 import { Icon } from '../../components/Icon';
+import { isAndroidRuntime } from '../../utils/platform';
+import { registerBackHandler } from '../../utils/androidBack';
 import './tabs.css';
 
 export interface TabBarProps {
@@ -62,6 +64,10 @@ export const TabBar: React.FC<TabBarProps> = ({
     let limit = tabs.length;
     if (typeof maxVisibleTabs === 'number' && maxVisibleTabs > 0) {
       limit = Math.min(tabs.length, maxVisibleTabs);
+    } else if (isAndroidRuntime()) {
+      // On Android, keep all open tabs in the horizontally scrollable strip so
+      // users can swipe through every tab directly without aggressive collapsing.
+      limit = tabs.length;
     } else if (containerWidth > 0) {
       // Allow ~150px per tab + 90px reserved for '+' and '+X more' pill
       const computed = Math.floor((containerWidth - 90) / 150);
@@ -96,15 +102,41 @@ export const TabBar: React.FC<TabBarProps> = ({
     });
   };
 
+  // Ensure the active tab remains scrolled into view in the horizontal strip on Android
+  useEffect(() => {
+    if (!isAndroidRuntime() || !activeTabId) return;
+    const el = containerRef.current?.querySelector<HTMLElement>(`#tab-${activeTabId}`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }, [activeTabId, tabs.length]);
+
+  // Dismiss overflow / context menu on Android Back
+  useEffect(() => {
+    if (!isAndroidRuntime() || (!isOverflowOpen && !contextMenu)) return;
+    return registerBackHandler(() => {
+      if (contextMenu) {
+        setContextMenu(null);
+        return true;
+      }
+      if (isOverflowOpen) {
+        setIsOverflowOpen(false);
+        return true;
+      }
+      return false;
+    }, 150);
+  }, [isOverflowOpen, contextMenu]);
+
   // Close overflow menu on outside click or Escape
   useEffect(() => {
     if (!isOverflowOpen) return;
 
     if (overflowRef.current) {
       const rect = overflowRef.current.getBoundingClientRect();
+      const maxLeft = typeof window !== 'undefined' ? Math.max(8, window.innerWidth - 232) : rect.left;
       setOverflowCoords({
         top: Math.round(rect.bottom + 4),
-        left: Math.round(rect.left),
+        left: Math.round(Math.max(8, Math.min(rect.left, maxLeft))),
       });
     }
 

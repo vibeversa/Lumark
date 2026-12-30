@@ -87,3 +87,18 @@
   background: var(--bg-tertiary);
   border-color: var(--border-strong);
 }
+
+/* Android Runtime Error Card Adaptations (Strictly scoped) */
+html.android-runtime .error-fallback-card {
+  margin: 24px 12px;
+  padding: 24px 16px;
+}
+
+html.android-runtime .error-fallback-actions {
+  flex-wrap: wrap;
+}
+
+html.android-runtime .error-btn {
+  min-height: 44px;
+  padding: 10px 18px;
+}

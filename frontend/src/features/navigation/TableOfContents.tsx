@@ -6,6 +6,32 @@ import { useScrollSpy } from './useScrollSpy';
 import { defaultToastStore } from '../notifications';
 import './toc.css';
 
+export function computeHeadingScrollTop(
+  root: HTMLElement,
+  target: HTMLElement,
+  zoomFactor?: number
+): number {
+  const computed =
+    typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+      ? window.getComputedStyle(root)
+      : null;
+  const offsetRaw =
+    computed?.scrollPaddingTop || computed?.getPropertyValue('--heading-scroll-offset') || '';
+  const parsedOffset = Number.parseFloat(offsetRaw);
+  const scrollOffset = Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+
+  const safeZoom =
+    typeof zoomFactor === 'number' && Number.isFinite(zoomFactor) && zoomFactor > 0
+      ? zoomFactor
+      : 1;
+
+  const containerRect = root.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const delta = (targetRect.top - containerRect.top) / safeZoom;
+  const maxScrollTop = Math.max(0, root.scrollHeight - root.clientHeight);
+  return Math.max(0, Math.min(maxScrollTop, root.scrollTop + delta - scrollOffset));
+}
+
 export interface TableOfContentsProps {
   items?: TocItem[];
   tree?: TocNode[];
@@ -18,6 +44,9 @@ export interface TableOfContentsProps {
   isOpen?: boolean;
   className?: string;
   position?: 'left' | 'right';
+  autoScrollActiveItem?: boolean;
+  initialScrollTop?: number;
+  onScrollTopChange?: (scrollTop: number) => void;
 }
 
 /**
@@ -40,6 +69,9 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
   isOpen = true,
   className = '',
   position = 'left',
+  autoScrollActiveItem = true,
+  initialScrollTop,
+  onScrollTopChange,
 }) => {
   // Use hook if explicit items/tree are not supplied
   const hookData = useTableOfContents({
@@ -111,10 +143,26 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
 
   const railRef = React.useRef<HTMLElement | null>(null);
   const activeItemRef = React.useRef<HTMLLIElement | null>(null);
+  const hasRestoredScrollRef = React.useRef(false);
+
+  // Restore saved TOC scroll offset each time the TOC opens (used by Android mobile sheet
+  // so reopening Contents does not jump back to the top or active heading).
+  React.useEffect(() => {
+    if (!isOpen) {
+      hasRestoredScrollRef.current = false;
+      return;
+    }
+    if (hasRestoredScrollRef.current) return;
+    if (typeof initialScrollTop === 'number' && initialScrollTop > 0 && railRef.current) {
+      railRef.current.scrollTop = initialScrollTop;
+    }
+    hasRestoredScrollRef.current = true;
+  }, [isOpen, initialScrollTop]);
 
   // Auto-scroll active item into view within the rail as the user scrolls the document
+  // (enabled by default on desktop; disabled on Android mobile sheet to preserve user scroll).
   React.useEffect(() => {
-    if (!hasHeadings || !activeItemRef.current) return;
+    if (!autoScrollActiveItem || !hasHeadings || !activeItemRef.current) return;
 
     const mainDoc = containerRef?.current;
     const prevScrollTop = mainDoc?.scrollTop;
@@ -142,7 +190,7 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
     if (mainDoc && prevScrollTop !== undefined && mainDoc.scrollTop !== prevScrollTop) {
       mainDoc.scrollTop = prevScrollTop;
     }
-  }, [activeIndex, hasHeadings]);
+  }, [autoScrollActiveItem, activeIndex, hasHeadings]);
 
   if (!isOpen) {
     return null;
@@ -254,7 +302,23 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
         window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
 
-      if (typeof target.scrollIntoView === 'function') {
+      // Scroll the actual Markdown container directly so both upward and downward
+      // navigation work deterministically on Android WebView (avoiding quirky
+      // nested scrollIntoView upward jumps with zoom/overflow:clip).
+      const canScrollContainer =
+        root &&
+        root.scrollHeight > root.clientHeight &&
+        (typeof root.scrollTo === 'function' || typeof root.scrollTop === 'number');
+
+      if (canScrollContainer && root) {
+        const nextScrollTop = computeHeadingScrollTop(root, target, propsZoomFactor);
+
+        if (typeof root.scrollTo === 'function') {
+          root.scrollTo({ top: nextScrollTop, behavior });
+        } else {
+          root.scrollTop = nextScrollTop;
+        }
+      } else if (typeof target.scrollIntoView === 'function') {
         target.scrollIntoView({ behavior, block: 'start' });
       }
 
@@ -312,6 +376,12 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
           e.stopPropagation();
         };
 
+        const handleRailScroll = (e: React.UIEvent<HTMLElement>) => {
+          if (onScrollTopChange) {
+            onScrollTopChange(e.currentTarget.scrollTop);
+          }
+        };
+
         return (
           <nav
             ref={railRef}
@@ -321,6 +391,7 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
             data-position={position}
             dir={position === 'right' ? 'rtl' : 'ltr'}
             onWheel={handleRailWheel}
+            onScroll={handleRailScroll}
           >
             {onClose && (
               <button

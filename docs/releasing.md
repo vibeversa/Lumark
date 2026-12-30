@@ -55,7 +55,7 @@ Every production release builds and publishes the following standardized assets:
 
 | Platform | Architecture | Package Format | Release Asset Name | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| **Windows** | x64 (AMD64) | NSIS Installer | `lumark_<version>_windows_amd64_setup.exe` | Standard Windows installer with file associations |
+| **Windows** | x64 (AMD64) | NSIS Installer | `lumark_<version>_windows_amd64.exe` | Standard Windows installer with file associations |
 | **macOS** | Universal (arm64 + x64) | Apple Disk Image | `lumark_<version>_macos_universal.dmg` | Branded drag-and-drop DMG installer |
 | **macOS** | Universal (arm64 + x64) | Zip Archive | `lumark_<version>_macos_universal.zip` | Portable zipped application bundle |
 | **Linux** | x86_64 / amd64 | AppImage | `lumark_<version>_linux_amd64.AppImage` | Standalone executable (`chmod +x` & run) |

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { getLumarkAndroidBridge, isAndroidRuntime } from '../../utils/platform';
 import './theme.css';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -174,6 +175,15 @@ export class ThemeStore {
         } else {
           rootEl.classList.add('theme-light');
           rootEl.classList.remove('theme-dark');
+        }
+      }
+
+      if (isAndroidRuntime()) {
+        const androidBridge = getLumarkAndroidBridge();
+        if (typeof androidBridge?.setSystemThemeWithMode === 'function') {
+          androidBridge.setSystemThemeWithMode(resolved, this.preference);
+        } else {
+          androidBridge?.setSystemTheme?.(resolved);
         }
       }
     }

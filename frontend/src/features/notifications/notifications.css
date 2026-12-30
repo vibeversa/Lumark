@@ -232,3 +232,21 @@
 .theme-light .toast-action-btn:hover {
   background: #1d4ed8;
 }
+
+/* Android Runtime Toast Adaptations (Strictly scoped — desktop unchanged) */
+html.android-runtime .toast-container {
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(40px, calc(34px + env(safe-area-inset-bottom, 0px)));
+  max-width: none;
+}
+
+html.android-runtime .toast-close-btn {
+  width: 38px;
+  height: 38px;
+}
+
+html.android-runtime .toast-action-btn {
+  min-height: 38px;
+  padding: 8px 12px;
+}

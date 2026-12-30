@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wails App</string>
+    <string name="app_name">Lumark</string>
+    <string name="exit_confirm_message">Press Back again to exit</string>
 </resources>

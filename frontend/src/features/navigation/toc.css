@@ -298,3 +298,146 @@ body.focus-mode .toc-sidebar {
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   Android Runtime Mobile TOC Bottom Sheet (Strictly scoped — desktop unchanged)
+   ========================================================================== */
+
+html.android-runtime .toc-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 880;
+  background-color: var(--bg-backdrop);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+html.android-runtime .toc-sheet {
+  width: 100%;
+  height: auto;
+  max-height: 62vh;
+  max-height: 62dvh;
+  background-color: var(--bg-modal);
+  color: var(--text-body);
+  border-top: 1px solid var(--border-subtle);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-inline-start: env(safe-area-inset-left, 0px);
+  padding-inline-end: env(safe-area-inset-right, 0px);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: max-height 0.2s ease, height 0.2s ease, transform 0.16s ease;
+}
+
+html.android-runtime .toc-sheet.is-expanded {
+  height: calc(94vh - env(safe-area-inset-top, 0px));
+  height: calc(94dvh - env(safe-area-inset-top, 0px));
+  max-height: calc(94vh - env(safe-area-inset-top, 0px));
+  max-height: calc(94dvh - env(safe-area-inset-top, 0px));
+}
+
+html.android-runtime .toc-sheet-drag-header {
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+html.android-runtime .toc-sheet-drag-zone {
+  padding: 12px 0 6px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .toc-sheet-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--border-strong);
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+html.android-runtime .toc-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+html.android-runtime .toc-sheet-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+html.android-runtime .toc-sheet-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+html.android-runtime .toc-sheet .scrollspy-rail.toc-in-sheet,
+html.android-runtime .toc-sheet .toc-sidebar.toc-in-sheet {
+  display: flex !important;
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: 100%;
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 16px 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  align-items: stretch;
+  text-align: start;
+}
+
+html.android-runtime .toc-sheet .toc-list,
+html.android-runtime .toc-sheet .toc-sublist {
+  flex-shrink: 0;
+}
+
+html.android-runtime .toc-sheet .toc-counter {
+  position: static;
+  background: transparent;
+  padding: 4px 8px 10px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .toc-sheet .spy-item,
+html.android-runtime .toc-sheet .toc-link {
+  min-height: 44px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+html.android-runtime .toc-sheet .spy-label,
+html.android-runtime .toc-sheet .toc-text {
+  font-size: 14.5px;
+  white-space: normal;
+  word-break: break-word;
+}

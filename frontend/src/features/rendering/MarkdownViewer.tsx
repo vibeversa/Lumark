@@ -29,11 +29,17 @@ import { useTocToggle } from '../navigation/useTocToggle';
 import { SearchBar } from '../navigation/SearchBar';
 import { useSearch } from '../navigation/useSearch';
 import { Icon } from '../../components/Icon';
-import { useZoom } from '../viewport/zoomController';
+import { ZoomController, useZoom, DEFAULT_ZOOM } from '../viewport/zoomController';
+import { usePinchZoom } from '../viewport/usePinchZoom';
 import { useSelectionCopy } from '../viewport/selectionCopy';
 import { usePrint } from '../viewport/printController';
 import { ReadingScrollbar } from '../viewport/ReadingScrollbar';
+import { AndroidReadingProgressBar } from '../viewport/AndroidReadingProgressBar';
 import { useSettings } from '../preferences';
+import { getTabViewState, saveTabViewState } from '../tabs/tabViewState';
+import { isAndroidRuntime } from '../../utils/platform';
+import { registerBackHandler } from '../../utils/androidBack';
+import { useExpandableSheet } from '../../utils/useExpandableSheet';
 import '../../styles/katex.css';
 import './markdown.css';
 
@@ -45,6 +51,7 @@ export interface DocumentInfo {
 }
 
 export interface MarkdownViewerProps {
+  tabId?: string;
   document?: DocumentInfo;
   content?: string;
   className?: string;
@@ -241,6 +248,7 @@ const MarkdownContentBody = React.memo(
 MarkdownContentBody.displayName = 'MarkdownContentBody';
 
 export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
+  tabId,
   document,
   content: rawContent,
   className = '',
@@ -262,13 +270,20 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   const filePath = document?.filePath;
 
   const { settings } = useSettings();
+  const isAndroid = isAndroidRuntime();
+  const savedViewState = React.useMemo(() => getTabViewState(tabId), [tabId]);
+  const [isAndroidToolbarOpen, setIsAndroidToolbarOpen] = React.useState(false);
+  const [keyboardOffsetPx, setKeyboardOffsetPx] = React.useState(0);
+  const lastScrollTopRef = React.useRef<number>(savedViewState?.scrollTop ?? 0);
   const isDocument = Boolean(document);
   const globalTocDefault = isDocument
-    ? settings.showTableOfContents ?? settings.showToc ?? true
+    ? isAndroid
+      ? false
+      : settings.showTableOfContents ?? settings.showToc ?? true
     : false;
 
   // Read global setting once during initial state setup of a tab
-  const initialGlobalTocRef = React.useRef(globalTocDefault);
+  const initialGlobalTocRef = React.useRef(savedViewState?.tocOpen ?? globalTocDefault);
 
   const tocData = useTableOfContents({ markdown: rawMarkdown });
   const initialTocOpen = showToc !== undefined ? showToc : initialGlobalTocRef.current;
@@ -326,7 +341,7 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
       ? showToc && tocData.hasHeadings
       : tocToggle.isOpen && tocData.hasHeadings;
 
-  const isTocOpen = userWantsToc && !isNarrowScreen;
+  const isTocOpen = userWantsToc && (isAndroid || !isNarrowScreen);
 
   const docDir = React.useMemo(() => {
     if (activePref === 'rtl' || activePref === 'ltr') {
@@ -364,7 +379,151 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [search]);
 
-  const { zoom, zoomFactor, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut } = useZoom({ enableShortcuts: true });
+  // Allow the Android top app bar search button to toggle in-document search
+  React.useEffect(() => {
+    if (!isAndroid) return;
+    const handleToggleSearch = () => {
+      if (search.isOpen) {
+        search.closeSearch();
+      } else {
+        setIsAndroidToolbarOpen(false);
+        tocToggle.close();
+        search.openSearch();
+      }
+    };
+    const handleToggleToolbar = () => {
+      setIsAndroidToolbarOpen((prev) => !prev);
+    };
+    const handleCloseOverlays = () => {
+      setIsAndroidToolbarOpen(false);
+      tocToggle.close();
+      if (search.isOpen) {
+        search.closeSearch();
+      }
+    };
+    window.addEventListener('lumark:toggle-search', handleToggleSearch);
+    window.addEventListener('lumark:toggle-toolbar', handleToggleToolbar);
+    window.addEventListener('lumark:close-doc-overlays', handleCloseOverlays);
+    return () => {
+      window.removeEventListener('lumark:toggle-search', handleToggleSearch);
+      window.removeEventListener('lumark:toggle-toolbar', handleToggleToolbar);
+      window.removeEventListener('lumark:close-doc-overlays', handleCloseOverlays);
+    };
+  }, [isAndroid, search, tocToggle.close]);
+
+  // Track Android soft keyboard height via visualViewport so bottom SearchBar stays visible
+  React.useEffect(() => {
+    if (!isAndroid || typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const updateOffset = () => {
+      const overlap = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setKeyboardOffsetPx(overlap);
+    };
+    updateOffset();
+    vv.addEventListener('resize', updateOffset);
+    vv.addEventListener('scroll', updateOffset);
+    return () => {
+      vv.removeEventListener('resize', updateOffset);
+      vv.removeEventListener('scroll', updateOffset);
+    };
+  }, [isAndroid]);
+
+  // Track overlay states in refs so toggling TOC/Search never re-runs tab scroll restoration.
+  const isSearchOpenRef = React.useRef(search.isOpen);
+  isSearchOpenRef.current = search.isOpen;
+  const isTocOpenRef = React.useRef(isTocOpen);
+  isTocOpenRef.current = isTocOpen;
+
+  // Persist and restore per-tab reading scroll position across Home / tab switches only.
+  // Never re-run when overlays (TOC sheet, Search bar) open or close, because closing the
+  // Android TOC sheet immediately after calling scrollTo({ behavior: 'smooth' }) would
+  // otherwise save the pre-scroll offset and snap the document back to the old position.
+  React.useEffect(() => {
+    const el = contentRef.current;
+    if (!tabId || !el) return;
+
+    const saved = getTabViewState(tabId);
+    if (saved && saved.scrollTop > 0) {
+      requestAnimationFrame(() => {
+        if (contentRef.current) {
+          contentRef.current.scrollTop = saved.scrollTop;
+          lastScrollTopRef.current = saved.scrollTop;
+        }
+      });
+    }
+
+    const handleScroll = () => {
+      const nextTop = el.scrollTop;
+      saveTabViewState(tabId, { scrollTop: nextTop });
+      // On Android, hide contextual reading toolbar during meaningful scrolling
+      if (isAndroid && !isSearchOpenRef.current && !isTocOpenRef.current) {
+        if (Math.abs(nextTop - lastScrollTopRef.current) > 24) {
+          setIsAndroidToolbarOpen(false);
+          lastScrollTopRef.current = nextTop;
+        }
+      } else {
+        lastScrollTopRef.current = nextTop;
+      }
+    };
+
+    el.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      saveTabViewState(tabId, { scrollTop: el.scrollTop });
+      el.removeEventListener('scroll', handleScroll);
+    };
+  }, [tabId, isAndroid]);
+
+  // Dismiss SearchBar, mobile TOC bottom sheet, or contextual toolbar on Android Back
+  React.useEffect(() => {
+    if (!isAndroid || !search.isOpen) return;
+    return registerBackHandler(() => {
+      search.closeSearch();
+      return true;
+    }, 120);
+  }, [isAndroid, search.isOpen, search.closeSearch]);
+
+  React.useEffect(() => {
+    if (!isAndroid || !isTocOpen) return;
+    return registerBackHandler(() => {
+      tocToggle.close();
+      return true;
+    }, 140);
+  }, [isAndroid, isTocOpen, tocToggle.close]);
+
+  React.useEffect(() => {
+    if (!isAndroid || !isAndroidToolbarOpen || search.isOpen || isTocOpen) return;
+    return registerBackHandler(() => {
+      setIsAndroidToolbarOpen(false);
+      return true;
+    }, 90);
+  }, [isAndroid, isAndroidToolbarOpen, search.isOpen, isTocOpen]);
+
+  // On Android, keep zoom state isolated per tab/document so switching tabs
+  // or navigating Home -> Document restores each document's zoom independently.
+  // Desktop continues using the global zoomController singleton unchanged.
+  const tabZoomController = React.useMemo(() => {
+    if (!isAndroid) return undefined;
+    const saved = getTabViewState(tabId)?.zoom;
+    const defaultFromSettings =
+      typeof settings.defaultZoom === 'number' && !Number.isNaN(settings.defaultZoom)
+        ? Math.round(settings.defaultZoom * 100)
+        : DEFAULT_ZOOM;
+    const ctrl = new ZoomController(typeof saved === 'number' ? saved : defaultFromSettings);
+    return ctrl;
+  }, [isAndroid, tabId]);
+
+  React.useEffect(() => {
+    if (!isAndroid || !tabId || !tabZoomController) return;
+    const unsubscribe = tabZoomController.subscribe((newZoom) => {
+      saveTabViewState(tabId, { zoom: newZoom });
+    });
+    return unsubscribe;
+  }, [isAndroid, tabId, tabZoomController]);
+
+  const { zoom, zoomFactor, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut } = useZoom({
+    controller: tabZoomController,
+    enableShortcuts: true,
+  });
   usePrint({ enableShortcuts: true });
 
   const [isFocusMode, setIsFocusMode] = React.useState<boolean>(() => {
@@ -417,6 +576,12 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   const slugTracker = React.useMemo(() => new SlugTracker(), [content]);
 
   const viewportRef = React.useRef<HTMLDivElement | null>(null);
+  const viewportBodyRef = React.useRef<HTMLDivElement | null>(null);
+  const { wasRecentlyPinching } = usePinchZoom({
+    containerRef: viewportBodyRef,
+    controller: tabZoomController,
+    enabled: isAndroid,
+  });
 
   const resolvedTocPosition: 'left' | 'right' = React.useMemo(() => {
     const pos = settings.tocPosition ?? 'auto';
@@ -443,6 +608,34 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
     }
   };
 
+  const tocSheet = useExpandableSheet({
+    isOpen: isAndroid && isTocOpen,
+    onDismiss: tocToggle.close,
+  });
+
+  const handleViewportClick = React.useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!isAndroid || search.isOpen || isTocOpen) return;
+      if (wasRecentlyPinching()) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      // Ignore taps on interactive controls, links, code copy buttons, or active text selections
+      if (
+        target.closest(
+          'a, button, input, textarea, select, summary, .android-contextual-toolbar, .search-bar-floating, .toc-sheet-backdrop, .code-copy-button'
+        )
+      ) {
+        return;
+      }
+      const selection = typeof window !== 'undefined' ? window.getSelection() : null;
+      if (selection && selection.toString().trim().length > 0) {
+        return;
+      }
+      setIsAndroidToolbarOpen((prev) => !prev);
+    },
+    [isAndroid, search.isOpen, isTocOpen, wasRecentlyPinching]
+  );
+
   return (
     <div
       ref={viewportRef}
@@ -450,9 +643,11 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
       data-testid="markdown-viewport"
       data-content-width={resolvedContentWidth}
       data-toc-open={isTocOpen ? 'true' : 'false'}
+      data-android-toolbar-open={isAndroid && isAndroidToolbarOpen ? 'true' : 'false'}
       onWheel={handleViewportWheel}
+      onClick={handleViewportClick}
     >
-      {Boolean(filename || filePath) && (
+      {Boolean(filename || filePath) && !isAndroid && (
         <div className="floating-toolbar-container" data-testid="document-header">
           {/* Visually hidden document metadata for accessibility and document identification */}
           <span
@@ -621,7 +816,131 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
         </div>
       )}
 
+      {isAndroid && Boolean(filename || filePath) && (
+        <>
+          {search.isOpen && (
+            <div
+              className="android-search-dock"
+              style={keyboardOffsetPx > 0 ? { bottom: `${keyboardOffsetPx}px` } : undefined}
+              data-testid="android-search-dock"
+            >
+              <SearchBar
+                className="android-search-bar"
+                isOpen={search.isOpen}
+                query={search.query}
+                onQueryChange={search.setQuery}
+                currentIndex={search.currentIndex}
+                totalMatches={search.totalMatches}
+                onNext={search.nextMatch}
+                onPrevious={search.prevMatch}
+                onClose={search.closeSearch}
+                caseSensitive={search.caseSensitive}
+                onToggleCaseSensitive={search.toggleCaseSensitive}
+                dir={docDir}
+                docDir={docDir}
+              />
+            </div>
+          )}
+
+          {isAndroidToolbarOpen && !search.isOpen && !isTocOpen && (
+            <div
+              className="android-contextual-toolbar"
+              role="toolbar"
+              aria-label="Reading tools"
+              dir="ltr"
+              onClick={(e) => e.stopPropagation()}
+              data-testid="android-contextual-toolbar"
+            >
+              <button
+                type="button"
+                className={`android-ctx-btn ${isTocOpen ? 'active' : ''}`}
+                disabled={!tocData.hasHeadings}
+                onClick={() => {
+                  setIsAndroidToolbarOpen(false);
+                  tocToggle.open();
+                }}
+                aria-label="Table of Contents"
+                data-testid="ctx-toc-btn"
+              >
+                <Icon name="outline" size={18} strokeWidth={2} />
+                <span>Contents</span>
+              </button>
+
+              <div
+                className="android-ctx-zoom-group"
+                role="group"
+                aria-label="Document zoom"
+                data-testid="ctx-zoom-group"
+              >
+                <button
+                  type="button"
+                  className="android-ctx-zoom-btn"
+                  onClick={zoomOut}
+                  disabled={!canZoomOut}
+                  aria-label="Zoom out"
+                  data-testid="ctx-zoom-out"
+                >
+                  <Icon name="minus" size={16} strokeWidth={2.2} />
+                </button>
+                <button
+                  type="button"
+                  className="android-ctx-zoom-readout"
+                  onClick={resetZoom}
+                  aria-label={`Zoom ${zoom}%. Tap to reset to default`}
+                  data-testid="ctx-zoom-reset"
+                >
+                  {zoom}%
+                </button>
+                <button
+                  type="button"
+                  className="android-ctx-zoom-btn"
+                  onClick={zoomIn}
+                  disabled={!canZoomIn}
+                  aria-label="Zoom in"
+                  data-testid="ctx-zoom-in"
+                >
+                  <Icon name="plus" size={16} strokeWidth={2.2} />
+                </button>
+              </div>
+
+              <div className="android-ctx-spacer" aria-hidden="true" />
+
+              {onPrint && (
+                <button
+                  type="button"
+                  className="android-ctx-btn"
+                  onClick={() => {
+                    setIsAndroidToolbarOpen(false);
+                    onPrint();
+                  }}
+                  aria-label="Print document"
+                  data-testid="ctx-print-btn"
+                >
+                  <Icon name="printer" size={18} strokeWidth={2} />
+                  <span>Print</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className={`android-ctx-btn ${isFocusMode ? 'active' : ''}`}
+                onClick={() => {
+                  setIsAndroidToolbarOpen(false);
+                  toggleFocusMode();
+                }}
+                aria-label="Full screen"
+                data-testid="ctx-focus-btn"
+              >
+                <Icon name="focus" size={18} strokeWidth={2} />
+                <span>Full</span>
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
       <div
+        ref={viewportBodyRef}
         className="markdown-viewport-body"
         data-testid="markdown-viewport-body"
         style={{
@@ -644,23 +963,90 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
         />
       </div>
 
-      {isTocOpen && (
-        <TableOfContents
-          items={tocData.items}
-          tree={tocData.tree}
-          isOpen={isTocOpen}
-          position={resolvedTocPosition}
-          onClose={tocToggle.close}
-          onSelectHeading={onNavigateAnchor}
-          containerRef={contentRef}
-          zoomFactor={zoomFactor}
+      {isTocOpen &&
+        (isAndroid ? (
+          <div
+            className="toc-sheet-backdrop"
+            onClick={tocToggle.close}
+            role="presentation"
+            data-testid="toc-sheet-backdrop"
+          >
+            <div
+              className={`toc-sheet ${tocSheet.isExpanded ? 'is-expanded' : ''}`}
+              style={tocSheet.sheetStyle}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Table of Contents"
+              onClick={(e) => e.stopPropagation()}
+              data-testid="toc-mobile-sheet"
+              data-expanded={tocSheet.isExpanded ? 'true' : 'false'}
+            >
+              <div
+                className="toc-sheet-drag-header"
+                {...tocSheet.handleProps}
+                onDoubleClick={tocSheet.toggleExpanded}
+                data-testid="toc-sheet-drag-handle"
+              >
+                <div className="toc-sheet-drag-zone">
+                  <div className="toc-sheet-handle" aria-hidden="true" />
+                </div>
+                <div className="toc-sheet-header">
+                  <span className="toc-sheet-title">Table of Contents</span>
+                  <button
+                    type="button"
+                    className="toc-sheet-close-btn"
+                    onClick={tocToggle.close}
+                    aria-label="Close Table of Contents"
+                    data-testid="toc-sheet-close-btn"
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+              </div>
+              <TableOfContents
+                items={tocData.items}
+                tree={tocData.tree}
+                isOpen={isTocOpen}
+                position={resolvedTocPosition}
+                onClose={tocToggle.close}
+                onSelectHeading={(id) => {
+                  onNavigateAnchor?.(id);
+                  setTimeout(() => tocToggle.close(), 0);
+                }}
+                containerRef={contentRef}
+                zoomFactor={zoomFactor}
+                className="toc-in-sheet"
+                autoScrollActiveItem={false}
+                initialScrollTop={getTabViewState(tabId)?.tocScrollTop ?? 0}
+                onScrollTopChange={(scrollTop) => saveTabViewState(tabId, { tocScrollTop: scrollTop })}
+              />
+            </div>
+          </div>
+        ) : (
+          <TableOfContents
+            items={tocData.items}
+            tree={tocData.tree}
+            isOpen={isTocOpen}
+            position={resolvedTocPosition}
+            onClose={tocToggle.close}
+            onSelectHeading={onNavigateAnchor}
+            containerRef={contentRef}
+            zoomFactor={zoomFactor}
+          />
+        ))}
+
+      {isAndroid ? (
+        <AndroidReadingProgressBar
+          viewportRef={contentRef}
+          contentKey={`${tabId ?? ''}:${zoomFactor}:${content.length}`}
+          keyboardOffsetPx={keyboardOffsetPx}
+        />
+      ) : (
+        <ReadingScrollbar
+          viewportRef={contentRef}
+          side={resolvedScrollbarPosition}
         />
       )}
-
-      <ReadingScrollbar
-        viewportRef={contentRef}
-        side={resolvedScrollbarPosition}
-      />
     </div>
   );
 };

@@ -218,4 +218,158 @@ describe('Tab Restoration Logic (US-026.3)', () => {
     expect(activeTabHistory.every((id) => id === null)).toBe(true);
     expect(tabStore.getActiveTab()).toBeNull();
   });
+
+  it('restores the previously active tab (not the last item in the array) on restart (P3.1.7)', async () => {
+    const tabStore1 = createTabStore();
+    const adapter = new InMemorySettingsAdapter();
+    const settingsStore1 = new SettingsStore(adapter);
+    await settingsStore1.load();
+
+    const tab1 = tabStore1.openTab({ filePath: '/docs/first.md', filename: 'first.md', content: '# 1' });
+    tabStore1.openTab({ filePath: '/docs/second.md', filename: 'second.md', content: '# 2' });
+    tabStore1.openTab({ filePath: '/docs/third.md', filename: 'third.md', content: '# 3' });
+    // User switches back to first tab before closing
+    tabStore1.switchTab(tab1.id);
+
+    await saveOpenTabsToSettings(tabStore1, settingsStore1);
+    expect(settingsStore1.getSettings().lastActiveTab).toBe('/docs/first.md');
+
+    // Simulated restart with fresh TabStore & SettingsStore backed by same adapter
+    const tabStore2 = createTabStore();
+    const settingsStore2 = new SettingsStore(adapter);
+    await settingsStore2.load();
+
+    const mockLoader: DocumentLoader = vi.fn().mockImplementation(async (path: string) => ({
+      filePath: path,
+      filename: path.split('/').pop() || 'doc.md',
+      content: `# Restored ${path}`,
+    }));
+
+    const result = await restoreTabsOnStartup({
+      tabStore: tabStore2,
+      settingsStore: settingsStore2,
+      docLoader: mockLoader,
+    });
+
+    expect(result.restoredActiveFilePath).toBe('/docs/first.md');
+    expect(tabStore2.getState().tabs.map((t) => t.filePath)).toEqual([
+      '/docs/first.md',
+      '/docs/second.md',
+      '/docs/third.md',
+    ]);
+    expect(tabStore2.getActiveTab()?.filePath).toBe('/docs/first.md');
+  });
+
+  it('preserves lastActiveTab when navigating temporarily to Home (activeTabId === null) (P3.1.7)', async () => {
+    const tabStore = createTabStore();
+    const adapter = new InMemorySettingsAdapter();
+    const settingsStore = new SettingsStore(adapter);
+    await settingsStore.load();
+
+    tabStore.openTab({ filePath: '/docs/alpha.md', filename: 'alpha.md', content: '# A' });
+    const beta = tabStore.openTab({ filePath: '/docs/beta.md', filename: 'beta.md', content: '# B' });
+    tabStore.switchTab(beta.id);
+    await saveOpenTabsToSettings(tabStore, settingsStore);
+    expect(settingsStore.getSettings().lastActiveTab).toBe('/docs/beta.md');
+
+    // User presses Back to Home; tabs remain open
+    tabStore.switchTab(null);
+    await saveOpenTabsToSettings(tabStore, settingsStore);
+    expect(settingsStore.getSettings().lastActiveTab).toBe('/docs/beta.md');
+    expect(settingsStore.getSettings().openTabs).toEqual(['/docs/alpha.md', '/docs/beta.md']);
+  });
+
+  it('falls back to the first available tab when lastActiveTab is missing on startup (P3.1.7)', async () => {
+    const tabStore = createTabStore();
+    const initialSettings: AppSettings = {
+      ...DEFAULT_APP_SETTINGS,
+      restoreOpenTabs: true,
+      openTabs: ['/docs/deleted.md', '/docs/available.md'],
+      lastActiveTab: '/docs/deleted.md',
+    };
+    const settingsStore = new SettingsStore(new InMemorySettingsAdapter(initialSettings));
+    await settingsStore.load();
+
+    const mockLoader: DocumentLoader = vi.fn().mockImplementation(async (path: string) => {
+      if (path === '/docs/deleted.md') throw new Error('missing');
+      return { filePath: path, filename: 'available.md', content: '# OK' };
+    });
+
+    const result = await restoreTabsOnStartup({
+      tabStore,
+      settingsStore,
+      docLoader: mockLoader,
+    });
+
+    expect(result.restoredActiveFilePath).toBe('/docs/available.md');
+    expect(tabStore.getActiveTab()?.filePath).toBe('/docs/available.md');
+    // Persisted tab list retains the missing entry rather than corrupting it
+    expect(tabStore.getState().tabs).toHaveLength(2);
+    expect(tabStore.getState().tabs[0].status).toBe('missing');
+  });
+
+  it('handles non-string/invalid lastActiveTab safely without crashing (P3.1.8)', async () => {
+    const tabStore = createTabStore();
+    const initialSettings: AppSettings = {
+      ...DEFAULT_APP_SETTINGS,
+      restoreOpenTabs: true,
+      openTabs: ['/docs/a.md'],
+      lastActiveTab: 12345 as unknown as string,
+    };
+    const settingsStore = new SettingsStore(new InMemorySettingsAdapter(initialSettings));
+    await settingsStore.load();
+
+    const mockLoader: DocumentLoader = vi.fn().mockImplementation(async (path: string) => ({
+      filePath: path,
+      filename: 'a.md',
+      content: '# A',
+    }));
+
+    const result = await restoreTabsOnStartup({
+      tabStore,
+      settingsStore,
+      docLoader: mockLoader,
+    });
+
+    expect(result.restoredCount).toBe(1);
+    expect(result.restoredActiveFilePath).toBeNull();
+    expect(tabStore.getState().activeTabId).toBeNull();
+  });
+
+  it('restores Home safely when no open tabs are persisted (P3.1.8)', async () => {
+    const tabStore = createTabStore();
+    const initialSettings: AppSettings = {
+      ...DEFAULT_APP_SETTINGS,
+      restoreOpenTabs: true,
+      openTabs: [],
+      lastActiveTab: '/docs/stale.md',
+    };
+    const settingsStore = new SettingsStore(new InMemorySettingsAdapter(initialSettings));
+    await settingsStore.load();
+
+    const result = await restoreTabsOnStartup({
+      tabStore,
+      settingsStore,
+      docLoader: vi.fn(),
+    });
+
+    expect(result.restoredCount).toBe(0);
+    expect(result.restoredActiveFilePath).toBeNull();
+    expect(tabStore.getState().activeTabId).toBeNull();
+    expect(tabStore.getState().tabs).toHaveLength(0);
+  });
+
+  it('does not crash when settings persistence throws during save or load (P3.1.8)', async () => {
+    const tabStore = createTabStore();
+    const failingAdapter = {
+      getSettings: vi.fn().mockRejectedValue(new Error('disk read failure')),
+      saveSettings: vi.fn().mockRejectedValue(new Error('disk write failure')),
+      resetSettings: vi.fn().mockRejectedValue(new Error('disk reset failure')),
+    };
+    const settingsStore = new SettingsStore(failingAdapter);
+    await expect(settingsStore.load()).resolves.toBeDefined();
+
+    tabStore.openTab({ filePath: '/docs/safe.md', filename: 'safe.md', content: '# Safe' });
+    await expect(saveOpenTabsToSettings(tabStore, settingsStore)).resolves.toBeUndefined();
+  });
 });

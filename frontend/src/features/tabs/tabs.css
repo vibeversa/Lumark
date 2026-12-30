@@ -373,3 +373,345 @@
   background-color: var(--border-subtle);
   margin: 3px 4px;
 }
+
+/* ==========================================================================
+   Android Runtime TabBar Adaptations (Strictly scoped — desktop unchanged)
+   ========================================================================== */
+
+html.android-runtime .tab-bar-wrapper,
+html.android-runtime .tab-bar-container {
+  height: 48px;
+  min-height: 48px;
+  max-height: 48px;
+}
+
+html.android-runtime .tab-bar-container {
+  border-bottom: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  padding-inline: 2px;
+}
+
+html.android-runtime .tab-list,
+html.android-runtime .tabs-list {
+  align-items: center;
+  padding-top: 0;
+  gap: 4px;
+}
+
+html.android-runtime .tab-item,
+html.android-runtime .tab {
+  height: 40px;
+  min-width: 96px;
+  max-width: 190px;
+  padding-inline-start: 12px;
+  padding-inline-end: 4px;
+  gap: 4px;
+  border-radius: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13.5px;
+}
+
+html.android-runtime .tab-item.is-active,
+html.android-runtime .tab.active {
+  height: 40px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border-tab-active, var(--border-strong));
+}
+
+html.android-runtime .tab-item.is-active::after,
+html.android-runtime .tab.active::after {
+  display: none;
+}
+
+html.android-runtime .tab-title {
+  unicode-bidi: plaintext;
+}
+
+html.android-runtime .tab-close,
+html.android-runtime .tab-close-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .tab-add-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  margin-bottom: 0;
+  margin-inline-start: 2px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .tab-overflow-menu {
+  max-width: calc(100vw - 16px);
+  max-height: 60vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.android-runtime .overflow-tab-item {
+  min-height: 44px;
+}
+
+/* ==========================================================================
+   Android Tab Switcher Bottom Sheet (Option C — Claude-inspired layout)
+   ========================================================================== */
+
+html.android-runtime .tab-switcher-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 920;
+  background-color: var(--bg-backdrop);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+html.android-runtime .tab-switcher-sheet {
+  width: 100%;
+  height: auto;
+  max-height: 62vh;
+  max-height: 62dvh;
+  background-color: var(--bg-modal);
+  color: var(--text-body);
+  border-top: 1px solid var(--border-subtle);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-inline-start: env(safe-area-inset-left, 0px);
+  padding-inline-end: env(safe-area-inset-right, 0px);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: max-height 0.2s ease, height 0.2s ease, transform 0.16s ease;
+}
+
+html.android-runtime .tab-switcher-sheet.is-expanded {
+  height: calc(94vh - env(safe-area-inset-top, 0px));
+  height: calc(94dvh - env(safe-area-inset-top, 0px));
+  max-height: calc(94vh - env(safe-area-inset-top, 0px));
+  max-height: calc(94dvh - env(safe-area-inset-top, 0px));
+}
+
+html.android-runtime .tab-switcher-drag-header {
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+html.android-runtime .tab-switcher-drag-zone {
+  padding: 12px 0 6px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .tab-switcher-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--border-strong);
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+html.android-runtime .tab-switcher-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+html.android-runtime .tab-switcher-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html.android-runtime .tab-switcher-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: var(--bg-control);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+html.android-runtime .tab-switcher-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html.android-runtime .tab-switcher-close-all-btn {
+  min-height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent-teal);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html.android-runtime .tab-switcher-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+html.android-runtime .tab-switcher-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html.android-runtime .tab-switcher-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+html.android-runtime .tab-switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background-color: transparent;
+}
+
+html.android-runtime .tab-switcher-row.is-active {
+  background-color: var(--accent-teal-soft);
+  border-color: var(--accent-teal-border);
+}
+
+html.android-runtime .tab-switcher-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+html.android-runtime .tab-switcher-row.is-active .tab-switcher-row-main {
+  color: var(--text-primary);
+}
+
+html.android-runtime .tab-switcher-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+html.android-runtime .tab-switcher-row.is-active .tab-switcher-row-icon {
+  color: var(--accent-teal);
+}
+
+html.android-runtime .tab-switcher-row-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+html.android-runtime .tab-switcher-row-title {
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+}
+
+html.android-runtime .tab-switcher-row.is-active .tab-switcher-row-title {
+  font-weight: 600;
+}
+
+html.android-runtime .tab-switcher-row-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+html.android-runtime .tab-switcher-footer {
+  padding: 10px 14px 4px;
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+html.android-runtime .tab-switcher-open-btn {
+  width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--accent-teal);
+  color: var(--btn-primary-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}

@@ -363,3 +363,363 @@ kbd,
   font-size: 12px;
   color: var(--text-secondary);
 }
+
+/* ==========================================================================
+   Android Runtime Home View (P3.1.4 — Strictly scoped; desktop unchanged)
+   ========================================================================== */
+
+html.android-runtime .android-home-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  box-sizing: border-box;
+  user-select: none;
+}
+
+/* A. Fixed Centered Brand Header (moved slightly upward for more recents space) */
+html.android-runtime .android-home-brand {
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 18px max(20px, env(safe-area-inset-right, 0px)) 14px max(20px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-home-logo {
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-home-brand-name {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+/* C. Bottom-Anchored Primary Open File Action */
+html.android-runtime .android-home-footer {
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 12px max(20px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+  background-color: var(--bg-canvas);
+  border-top: 1px solid var(--border-subtle);
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-home-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 520px;
+  min-height: 50px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  border: none;
+  background-color: var(--accent-teal);
+  color: var(--btn-primary-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-button);
+  transition: background-color 0.15s ease, transform 0.1s ease;
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-home-open-btn:active {
+  background-color: var(--accent-teal-hover);
+  transform: scale(0.99);
+}
+
+html.android-runtime .android-home-open-btn:focus-visible {
+  outline: 2px solid var(--accent-teal);
+  outline-offset: 2px;
+}
+
+/* B. Recent Files Section (only this region scrolls vertically) */
+html.android-runtime .android-home-recents {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px));
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-home-recents-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px;
+}
+
+html.android-runtime .android-home-recents-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding-bottom: 12px;
+}
+
+html.android-runtime .android-home-recents-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+html.android-runtime .android-home-clear-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+html.android-runtime .android-home-clear-btn:active {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+html.android-runtime .android-home-recents-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface, var(--bg-canvas));
+  overflow: hidden;
+}
+
+html.android-runtime .android-home-recent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 10px 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-home-recent-item:last-child {
+  border-bottom: none;
+}
+
+html.android-runtime .android-home-recent-item:active {
+  background-color: var(--bg-surface-hover);
+}
+
+html.android-runtime .android-home-recent-item.is-missing {
+  background-color: var(--danger-bg);
+}
+
+html.android-runtime .android-home-recent-item:focus-visible {
+  outline: 2px solid var(--accent-teal);
+  outline-offset: -2px;
+}
+
+html.android-runtime .android-home-recent-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+html.android-runtime .android-home-recent-name {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-primary);
+  unicode-bidi: plaintext;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+html.android-runtime .android-home-recent-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html.android-runtime .android-home-recent-date {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+html.android-runtime .android-home-missing-badge {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-home-recent-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-home-recent-remove:active {
+  background-color: var(--bg-surface-hover);
+  color: var(--danger);
+}
+
+html.android-runtime .android-home-no-recents {
+  margin: 0;
+  padding: 20px 12px;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--text-muted);
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface, var(--bg-canvas));
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  html.android-runtime .android-home-brand {
+    gap: 8px;
+    padding: 10px max(20px, env(safe-area-inset-right, 0px)) 8px max(20px, env(safe-area-inset-left, 0px));
+  }
+
+  html.android-runtime .android-home-logo {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+  }
+
+  html.android-runtime .android-home-brand-name {
+    font-size: 19px;
+  }
+
+  html.android-runtime .android-home-recents {
+    gap: 6px;
+  }
+
+  html.android-runtime .android-home-recents-scroll {
+    padding-bottom: 8px;
+  }
+
+  html.android-runtime .android-home-footer {
+    padding-top: 8px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ==========================================================================
+   Android Runtime EmptyState Adaptations (Strictly scoped — desktop unchanged)
+   ========================================================================== */
+
+html.android-runtime .empty-state-container {
+  align-items: flex-start;
+  padding: 28px max(16px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+html.android-runtime .empty-state-btn.primary {
+  min-height: 44px;
+  height: auto;
+  padding: 10px 22px;
+  font-size: 14px;
+}
+
+html.android-runtime .empty-state-actions .kbd-group,
+html.android-runtime .shortcuts-cheatsheet,
+html.android-runtime .empty-state-dropzone {
+  display: none;
+}
+
+html.android-runtime .recent-file-item {
+  min-height: 48px;
+  padding: 10px 10px;
+}
+
+html.android-runtime .recent-file-info {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+html.android-runtime .recent-file-name {
+  white-space: normal;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+}
+
+html.android-runtime .recent-file-path {
+  display: none;
+}
+
+html.android-runtime .recent-file-remove-btn {
+  min-width: 36px;
+  min-height: 36px;
+  opacity: 0.8;
+  flex-shrink: 0;
+}

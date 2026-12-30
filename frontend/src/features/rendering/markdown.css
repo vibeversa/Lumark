@@ -1815,3 +1815,261 @@ body.theme-dark .shiki span,
   object-fit: contain;
   filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.5));
 }
+
+/* ==========================================================================
+   Android Runtime Markdown & Toolbar Adaptations (Strictly scoped)
+   ========================================================================== */
+
+html.android-runtime .floating-toolbar-container {
+  top: 10px;
+  padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
+}
+
+html.android-runtime .floating-pill {
+  height: auto;
+  min-height: 44px;
+  padding: 2px 8px;
+  gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.android-runtime .floating-pill::-webkit-scrollbar {
+  display: none;
+}
+
+html.android-runtime .floating-pill .pill-icon-btn,
+html.android-runtime .floating-pill .doc-theme-toggle-btn,
+html.android-runtime .floating-pill .doc-zoom-btn,
+html.android-runtime .floating-pill .doc-print-btn,
+html.android-runtime .floating-pill .doc-search-toggle-btn,
+html.android-runtime .floating-pill .doc-toc-toggle-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  max-width: 38px;
+  min-height: 38px;
+  max-height: 38px;
+}
+
+html.android-runtime .floating-pill .pill-icon-btn svg,
+html.android-runtime .floating-pill .doc-zoom-btn svg,
+html.android-runtime .floating-pill .doc-search-toggle-btn svg,
+html.android-runtime .floating-pill .doc-toc-toggle-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+html.android-runtime .zoom-readout,
+html.android-runtime .doc-zoom-display-btn {
+  min-width: 44px;
+  min-height: 38px;
+  font-size: 12px;
+  padding: 0 4px;
+}
+
+/* Reclaim top reading space now that permanent floating pill is replaced by contextual bottom toolbar */
+html.android-runtime .document-wrapper {
+  padding-top: 20px;
+  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  padding-inline-start: max(16px, env(safe-area-inset-left, 0px));
+  padding-inline-end: max(16px, env(safe-area-inset-right, 0px));
+  font-size: 16px;
+  line-height: 1.72;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+html.android-runtime .markdown-viewport-body > .markdown-content {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  --heading-scroll-offset: 20px;
+}
+
+/* Zed-inspired contextual reading toolbar (hidden during normal reading) */
+html.android-runtime .android-contextual-toolbar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 840;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - max(8px, env(safe-area-inset-left, 0px)) - max(8px, env(safe-area-inset-right, 0px)));
+  padding: 6px;
+  border-radius: 16px;
+  background-color: var(--bg-modal);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pill);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-contextual-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+html.android-runtime .android-ctx-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  min-height: 46px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+html.android-runtime .android-ctx-btn.active {
+  background-color: var(--accent-teal-soft);
+  color: var(--accent-teal);
+}
+
+html.android-runtime .android-ctx-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+html.android-runtime .android-ctx-spacer {
+  display: none;
+}
+
+html.android-runtime .android-ctx-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background-color: var(--bg-control);
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-ctx-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+html.android-runtime .android-ctx-zoom-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+html.android-runtime .android-ctx-zoom-readout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 36px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+html.android-runtime .markdown-content h1,
+html.android-runtime .markdown-body h1 {
+  font-size: 25px;
+  line-height: 1.3;
+  margin-top: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+}
+
+html.android-runtime .markdown-content h2,
+html.android-runtime .markdown-body h2 {
+  font-size: 20px;
+  margin-top: 32px;
+  margin-bottom: 12px;
+}
+
+html.android-runtime .markdown-content h3,
+html.android-runtime .markdown-body h3 {
+  font-size: 17.5px;
+  margin-top: 24px;
+  margin-bottom: 10px;
+}
+
+/* Prevent long URLs and unbroken tokens from widening the document viewport */
+html.android-runtime .markdown-content a {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+html.android-runtime .code-block-container,
+html.android-runtime .table-wrapper,
+html.android-runtime .mermaid-container,
+html.android-runtime .markdown-content .katex-display {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+html.android-runtime .code-copy-button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+html.android-runtime .code-scroll-container {
+  padding: 12px;
+}
+
+html.android-runtime .code-line-numbers {
+  padding: 12px 8px 12px 10px;
+}
+
+html.android-runtime .markdown-content th,
+html.android-runtime .markdown-content td {
+  padding: 8px 12px;
+  font-size: 0.9rem;
+}
+
+html.android-runtime .markdown-content blockquote,
+html.android-runtime .markdown-content blockquote[dir="rtl"],
+html.android-runtime .markdown-content[dir="rtl"] blockquote {
+  padding: 12px 14px;
+  margin: 18px 0;
+}
+
+html.android-runtime .mermaid-lightbox-overlay {
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+}
+
+html.android-runtime .mermaid-lightbox-close {
+  top: max(12px, env(safe-area-inset-top, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  width: 44px;
+  height: 44px;
+}

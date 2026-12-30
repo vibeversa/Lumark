@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -49,19 +50,28 @@ func init() {
 	application.RegisterEvent[string]("wails:file-changed")
 }
 
+// androidMainStarted guards against Wails v3's nativeInit spawning main() more than
+// once when Android reuses a cached process to relaunch MainActivity after onDestroy().
+var androidMainStarted atomic.Bool
+
 // main function serves as the application's entry point. It initializes the single-instance
 // IPC coordinator, forwards arguments if another instance is running, or enters the Wails
 // application and desktop window lifecycle if primary.
 func main() {
+	if runtime.GOOS == "android" && !androidMainStarted.CompareAndSwap(false, true) {
+		log.Println("[Android] Go runtime already initialized; skipping duplicate main()")
+		return
+	}
 	wd, err := os.Getwd()
 	if err != nil {
 		wd = "."
 	}
 
-	// Initialize the local-only single-instance IPC coordinator on Unix/Linux/macOS.
+	// Initialize the local-only single-instance IPC coordinator on desktop Unix/Linux/macOS.
 	// On Windows, Wails v3 built-in SingleInstanceOptions handles Win32 Mutex & messaging natively.
+	// On Android, single-instance is handled by android:launchMode="singleTask" in AndroidManifest.xml.
 	var coord *ipc.Coordinator
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS != "windows" && runtime.GOOS != "android" {
 		var initErr error
 		coord, initErr = ipc.New(ipc.DefaultOptions())
 		if initErr != nil {
@@ -129,22 +139,23 @@ func main() {
 		}
 	}
 
-	// Initialize the versioned settings service
-	settingsService, err := settings.NewService()
-	if err != nil {
-		log.Printf("[Settings] Failed to initialize default settings service: %v", err)
+	// Initialize the versioned settings and recent files services.
+	// On Android, os.UserConfigDir() fails because XDG_CONFIG_HOME/HOME are unset,
+	// so use the app's private persistent internal files directory from Wails' bridge.
+	var androidStoragePath string
+	if runtime.GOOS == "android" {
+		androidStoragePath = application.Mobile.StoragePath()
 	}
+	settingsService, recentsService := initConfigServices(runtime.GOOS, androidStoragePath)
 
-	// Initialize the recent files tracking service
-	recentsService, err := recents.NewService()
-	if err != nil {
-		log.Printf("[Recents] Failed to initialize default recents service: %v", err)
-	}
-
-	// Initialize the file watcher service for debounced live document updates
-	watcherService, err := watcher.NewService()
-	if err != nil {
-		log.Printf("[Watcher] Failed to initialize file watcher service: %v", err)
+	// Initialize the file watcher service for debounced live document updates on desktop platforms.
+	// On Android, SAF/intent documents are copied into app cache and are not live-watched on disk.
+	var watcherService *watcher.Service
+	if runtime.GOOS != "android" {
+		watcherService, err = watcher.NewService()
+		if err != nil {
+			log.Printf("[Watcher] Failed to initialize file watcher service: %v", err)
+		}
 	}
 
 	var app *application.App
@@ -192,19 +203,27 @@ func main() {
 		assetMiddleware = assetResolver.Middleware
 	}
 
+	services := []application.Service{
+		application.NewService(&GreetService{}),
+		application.NewService(docService),
+		application.NewService(dialogs.NewService()),
+	}
+	if settingsService != nil {
+		services = append(services, application.NewService(settingsService))
+	}
+	if recentsService != nil {
+		services = append(services, application.NewService(recentsService))
+	}
+	if watcherService != nil {
+		services = append(services, application.NewService(watcherService))
+	}
+
 	// Create a new Wails application by providing the necessary options.
 	app = application.New(application.Options{
 		Name:        "Lumark",
 		Description: "Lumark - Fast, Cross-Platform Desktop Markdown Reader",
 		Icon:        appIcon,
-		Services: []application.Service{
-			application.NewService(&GreetService{}),
-			application.NewService(docService),
-			application.NewService(dialogs.NewService()),
-			application.NewService(settingsService),
-			application.NewService(recentsService),
-			application.NewService(watcherService),
-		},
+		Services:    services,
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(frontendAssets),
 			Middleware: assetMiddleware,
@@ -226,7 +245,7 @@ func main() {
 	}
 
 	// Ensure Linux GTK theme defaults to dark mode if unset, matching application theme
-	if os.Getenv("GTK_THEME") == "" {
+	if runtime.GOOS != "android" && os.Getenv("GTK_THEME") == "" {
 		_ = os.Setenv("GTK_THEME", "Adwaita:dark")
 	}
 
@@ -282,37 +301,39 @@ func main() {
 	// Hook macOS Launch Services open-file delegate events
 	platform.SetupMacOpenFileHandler(app, &spikeDocLoaderAdapter{docService: docService}, mainWindow)
 
-	// Initialize system tray
-	systemTray := app.SystemTray.New()
-	systemTray.SetIcon(trayIcon)
-	if runtime.GOOS == "darwin" {
-		systemTray.SetTemplateIcon(trayIcon)
-	}
+	// Initialize system tray on desktop platforms (not supported on Android)
+	if runtime.GOOS != "android" {
+		systemTray := app.SystemTray.New()
+		systemTray.SetIcon(trayIcon)
+		if runtime.GOOS == "darwin" {
+			systemTray.SetTemplateIcon(trayIcon)
+		}
 
-	trayMenu := app.NewMenu()
-	trayMenu.Add("Show App").OnClick(func(ctx *application.Context) {
-		if mainWindow != nil {
-			if mainWindow.IsMinimised() {
-				mainWindow.Restore()
+		trayMenu := app.NewMenu()
+		trayMenu.Add("Show App").OnClick(func(ctx *application.Context) {
+			if mainWindow != nil {
+				if mainWindow.IsMinimised() {
+					mainWindow.Restore()
+				}
+				mainWindow.Show()
+				mainWindow.Focus()
 			}
-			mainWindow.Show()
-			mainWindow.Focus()
-		}
-	})
-	trayMenu.AddSeparator()
-	trayMenu.Add("Quit").OnClick(func(ctx *application.Context) {
-		app.Quit()
-	})
-	systemTray.SetMenu(trayMenu)
-	systemTray.OnClick(func() {
-		if mainWindow != nil {
-			if mainWindow.IsMinimised() {
-				mainWindow.Restore()
+		})
+		trayMenu.AddSeparator()
+		trayMenu.Add("Quit").OnClick(func(ctx *application.Context) {
+			app.Quit()
+		})
+		systemTray.SetMenu(trayMenu)
+		systemTray.OnClick(func() {
+			if mainWindow != nil {
+				if mainWindow.IsMinimised() {
+					mainWindow.Restore()
+				}
+				mainWindow.Show()
+				mainWindow.Focus()
 			}
-			mainWindow.Show()
-			mainWindow.Focus()
-		}
-	})
+		})
+	}
 
 	// Ensure coordinator and watcher are cleaned up on Wails shutdown
 	app.OnShutdown(func() {
@@ -415,6 +436,55 @@ func (a *spikeDocLoaderAdapter) LoadFile(filePath string) (interface{}, error) {
 		return nil, err
 	}
 	return doc, nil
+}
+
+// resolveAndroidConfigDir returns the private persistent configuration directory
+// on Android rooted at the app's internal files directory provided by Wails.
+func resolveAndroidConfigDir(storagePath string) (string, error) {
+	trimmed := strings.TrimSpace(storagePath)
+	if trimmed == "" {
+		return "", fmt.Errorf("android storage path is empty")
+	}
+	configDir := filepath.Join(filepath.Clean(trimmed), "markdown-viewer")
+	if err := os.MkdirAll(configDir, 0700); err != nil {
+		return "", fmt.Errorf("failed to create android config directory: %w", err)
+	}
+	return configDir, nil
+}
+
+// initConfigServices initializes settings and recents services.
+// On Android, it stores data under the app's private persistent storage directory
+// returned by application.Mobile.StoragePath(), falling back to default resolution
+// if unavailable. On all other platforms, default os.UserConfigDir() resolution is used.
+func initConfigServices(goos, androidStoragePath string) (*settings.Service, *recents.Service) {
+	if goos == "android" {
+		configDir, err := resolveAndroidConfigDir(androidStoragePath)
+		if err != nil {
+			log.Printf("[Config] Android storage directory unavailable: %v (falling back to default)", err)
+		} else {
+			settingsSvc, sErr := settings.NewServiceWithPath(filepath.Join(configDir, "settings.json"))
+			if sErr != nil {
+				log.Printf("[Settings] Failed to initialize Android settings service: %v", sErr)
+			}
+			recentsSvc, rErr := recents.NewServiceWithPath(filepath.Join(configDir, "recent-files.json"), recents.DefaultMaxRecent)
+			if rErr != nil {
+				log.Printf("[Recents] Failed to initialize Android recents service: %v", rErr)
+			}
+			return settingsSvc, recentsSvc
+		}
+	}
+
+	settingsService, err := settings.NewService()
+	if err != nil {
+		log.Printf("[Settings] Failed to initialize default settings service: %v", err)
+	}
+
+	recentsService, err := recents.NewService()
+	if err != nil {
+		log.Printf("[Recents] Failed to initialize default recents service: %v", err)
+	}
+
+	return settingsService, recentsService
 }
 
 // rgbColor converts red, green, blue color components into a 0x00BBGGRR uint32 pointer

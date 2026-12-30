@@ -41,7 +41,7 @@ Initial public release of Lumark, an offline-first, cross-platform desktop Markd
   - Wider responsive reading column with a configurable reading width preference.
   - Persistent local settings (`settings.json`) with atomic writes and schema recovery.
 - **Packaging & Distribution:**
-  - Lowercase release asset naming (e.g. `lumark_0.1.0_windows_amd64_setup.exe`).
+  - Lowercase release asset naming (e.g. `lumark_0.1.0_windows_amd64.exe`).
   - Windows NSIS installer (`.exe`) with file association icons and registry integration.
   - macOS Universal disk image (`.dmg`) and portable `.zip` bundle.
   - Linux `.deb`, `.AppImage`, `.rpm`, and portable `.tar.gz` packages with `SHA256SUMS.txt` checksums.

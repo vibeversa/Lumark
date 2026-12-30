@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { SettingsStore, settingsStore as defaultStore, useSettings } from './settingsStore';
 import { ThemeOption, DirectionOption, ReadingWidth } from './types';
 import { Icon } from '../../components/Icon';
+import { isAndroidRuntime } from '../../utils/platform';
+import { registerBackHandler } from '../../utils/androidBack';
 import './preferences.css';
 
 export interface SettingsModalProps {
@@ -17,6 +19,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const { settings, updateSettings, resetSettings } = useSettings(store);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const isAndroid = isAndroidRuntime();
 
   // Close on Escape key
   useEffect(() => {
@@ -33,10 +36,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     };
 
     window.addEventListener('keydown', handleKeyDown);
+    const unregisterBack = isAndroid
+      ? registerBackHandler(() => {
+          onClose();
+          return true;
+        }, 200)
+      : undefined;
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      unregisterBack?.();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, isAndroid]);
 
   if (!isOpen) return null;
 
@@ -69,21 +79,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setShowResetConfirm(false);
   };
 
+  const handleSave = async () => {
+    await updateSettings({});
+    onClose();
+  };
+
+  const renderResetControl = () =>
+    !showResetConfirm ? (
+      <button
+        type="button"
+        className="btn-reset-minimal"
+        onClick={() => setShowResetConfirm(true)}
+        data-testid="settings-reset-btn"
+        title="Reset preferences to default values"
+      >
+        <Icon name="reset" size={14} />
+        <span>Reset to Defaults</span>
+      </button>
+    ) : (
+      <div className="settings-confirmation-group" role="alert" data-testid="settings-reset-confirm-box">
+        <Icon name="alert" size={14} className="reset-alert-icon" />
+        <span className="reset-prompt-label">Reset?</span>
+        <button
+          type="button"
+          className="settings-confirm-btn"
+          onClick={handleConfirmReset}
+          data-testid="settings-confirm-reset-btn"
+        >
+          Yes
+        </button>
+        <button
+          type="button"
+          className="settings-cancel-btn"
+          onClick={() => setShowResetConfirm(false)}
+          data-testid="settings-cancel-reset-btn"
+        >
+          Cancel
+        </button>
+      </div>
+    );
+
   return (
     <div
-      className="settings-modal-backdrop modal-backdrop"
+      className={`settings-modal-backdrop modal-backdrop ${isAndroid ? 'is-android-page' : ''}`.trim()}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!isAndroid && e.target === e.currentTarget) onClose();
       }}
       role="presentation"
       data-testid="settings-modal-backdrop"
     >
       <div
-        className="settings-modal-container settings-modal"
+        className={`settings-modal-container settings-modal ${isAndroid ? 'is-android-page' : ''}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-modal-title"
         data-testid="settings-modal"
+        data-presentation={isAndroid ? 'page' : 'modal'}
       >
         {/* Header */}
         <header className="settings-modal-header modal-header">
@@ -95,15 +146,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               Preferences &amp; Settings
             </h2>
           </div>
-          <button
-            type="button"
-            className="settings-close-btn modal-close-btn"
-            onClick={onClose}
-            aria-label="Close settings (Esc)"
-            data-testid="settings-close-btn"
-          >
-            <Icon name="close" size={16} />
-          </button>
+          {!isAndroid && (
+            <button
+              type="button"
+              className="settings-close-btn modal-close-btn"
+              onClick={onClose}
+              aria-label="Close settings (Esc)"
+              data-testid="settings-close-btn"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          )}
         </header>
 
         {/* Body */}
@@ -256,7 +309,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Content Width: 3-Way Segmented Control */}
-          <div className="setting-block">
+          <div className="setting-block settings-content-width-block">
             <span className="setting-label">Content Width</span>
             <div className="segmented-control" role="radiogroup" aria-label="Content Width">
               <button
@@ -348,28 +401,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Minimalist Combined Toggles Card */}
           <div className="setting-toggles-card" data-testid="settings-toggles-card">
-            <div className="setting-toggle-row">
-              <span className="setting-label">Show Table of Contents</span>
-              <label className="toggle-switch" htmlFor="settings-show-toc">
-                <input
-                  type="checkbox"
-                  id="settings-show-toc"
-                  checked={settings.showTableOfContents ?? settings.showToc ?? true}
-                  onChange={(e) =>
-                    updateSettings({
-                      showTableOfContents: e.target.checked,
-                      showToc: e.target.checked,
-                    })
-                  }
-                  data-testid="settings-show-toc-checkbox"
-                />
-                <span className="toggle-track">
-                  <span className="toggle-thumb" />
-                </span>
-              </label>
-            </div>
+            {!isAndroid && (
+              <>
+                <div className="setting-toggle-row">
+                  <span className="setting-label">Show Table of Contents</span>
+                  <label className="toggle-switch" htmlFor="settings-show-toc">
+                    <input
+                      type="checkbox"
+                      id="settings-show-toc"
+                      checked={settings.showTableOfContents ?? settings.showToc ?? true}
+                      onChange={(e) =>
+                        updateSettings({
+                          showTableOfContents: e.target.checked,
+                          showToc: e.target.checked,
+                        })
+                      }
+                      data-testid="settings-show-toc-checkbox"
+                    />
+                    <span className="toggle-track">
+                      <span className="toggle-thumb" />
+                    </span>
+                  </label>
+                </div>
 
-            <div className="setting-toggle-divider" />
+                <div className="setting-toggle-divider" />
+              </>
+            )}
 
             <div className="setting-toggle-row">
               <span className="setting-label">Restore open tabs on startup</span>
@@ -387,54 +444,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
             </div>
           </div>
+
+          {/* Separate destructive Reset card on Android */}
+          {isAndroid && (
+            <div className="settings-reset-card" data-testid="settings-reset-card">
+              <div className="settings-reset-card-text">
+                <span className="setting-label">Reset Preferences</span>
+                <p className="settings-description">
+                  Restore all settings to their default values.
+                </p>
+              </div>
+              <div className="settings-reset-card-actions">{renderResetControl()}</div>
+            </div>
+          )}
         </div>
 
-        {/* Footer with Minimalist Reset Button */}
+        {/* Footer */}
         <footer className="settings-modal-footer modal-footer">
-          <div className="modal-footer-left">
-            {!showResetConfirm ? (
+          {isAndroid ? (
+            <>
               <button
                 type="button"
-                className="btn-reset-minimal"
-                onClick={() => setShowResetConfirm(true)}
-                data-testid="settings-reset-btn"
-                title="Reset preferences to default values"
+                className="settings-back-btn"
+                onClick={onClose}
+                data-testid="settings-back-btn"
               >
-                <Icon name="reset" size={14} />
-                <span>Reset to Defaults</span>
+                Back
               </button>
-            ) : (
-              <div className="settings-confirmation-group" role="alert" data-testid="settings-reset-confirm-box">
-                <Icon name="alert" size={14} className="reset-alert-icon" />
-                <span className="reset-prompt-label">Reset?</span>
-                <button
-                  type="button"
-                  className="settings-confirm-btn"
-                  onClick={handleConfirmReset}
-                  data-testid="settings-confirm-reset-btn"
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  className="settings-cancel-btn"
-                  onClick={() => setShowResetConfirm(false)}
-                  data-testid="settings-cancel-reset-btn"
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
+              <button
+                type="button"
+                className="btn-primary settings-save-btn"
+                onClick={handleSave}
+                data-testid="settings-save-btn"
+              >
+                Save
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="modal-footer-left">{renderResetControl()}</div>
 
-          <button
-            type="button"
-            className="btn-primary settings-done-btn"
-            onClick={onClose}
-            data-testid="settings-done-btn"
-          >
-            Done
-          </button>
+              <button
+                type="button"
+                className="btn-primary settings-done-btn"
+                onClick={onClose}
+                data-testid="settings-done-btn"
+              >
+                Done
+              </button>
+            </>
+          )}
         </footer>
       </div>
     </div>

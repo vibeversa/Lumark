@@ -4,11 +4,18 @@ import { Browser } from '@wailsio/runtime';
 import { TabStore } from '../tabs/tabStore';
 import { MarkdownViewer } from './MarkdownViewer';
 
-vi.mock('@wailsio/runtime', () => ({
-  Browser: {
-    OpenURL: vi.fn().mockResolvedValue(undefined),
-  },
-}));
+vi.mock('@wailsio/runtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@wailsio/runtime')>();
+  return {
+    ...actual,
+    Browser: {
+      OpenURL: vi.fn().mockResolvedValue(undefined),
+    },
+    System: {
+      IsAndroid: vi.fn(() => false),
+    },
+  };
+});
 
 const goldenLinksAndAssetsFixture = `
 # Golden Fixture: Links and Local Assets

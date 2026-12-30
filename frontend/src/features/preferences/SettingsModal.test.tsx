@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import * as fs from 'fs';
+import * as path from 'path';
 import { SettingsModal } from './SettingsModal';
 import { SettingsStore, InMemorySettingsAdapter } from './settingsStore';
 import { themeStore } from '../viewport/themeStore';
 import { getActiveDirectionPreference } from '../direction/directionPreferences';
 import { zoomController } from '../viewport/zoomController';
+import { clearBackHandlersForTest, dispatchBackPress } from '../../utils/androidBack';
 
 describe('SettingsModal Component', () => {
   let store: SettingsStore;
@@ -257,5 +260,138 @@ describe('SettingsModal Component', () => {
     const backdrop = screen.getByTestId('settings-modal-backdrop');
     fireEvent.click(backdrop);
     expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SettingsModal Android Full-Screen Page (P3.1.5 / P3.1.6)', () => {
+  let store: SettingsStore;
+  let saveSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    clearBackHandlersForTest();
+    document.documentElement.classList.add('android-runtime');
+    (window as unknown as { _wails?: { environment?: { OS?: string } } })._wails = {
+      environment: { OS: 'android' },
+    };
+    const adapter = new InMemorySettingsAdapter({
+      schemaVersion: 1,
+      theme: 'system',
+      defaultDirection: 'auto',
+      defaultZoom: 1.0,
+      restoreOpenTabs: true,
+      openTabs: [],
+      maxRecentFiles: 10,
+      showToc: true,
+      showTableOfContents: true,
+    });
+    saveSpy = vi.spyOn(adapter, 'saveSettings');
+    store = new SettingsStore(adapter);
+  });
+
+  afterEach(() => {
+    clearBackHandlersForTest();
+    document.documentElement.classList.remove('android-runtime');
+    delete (window as unknown as { _wails?: unknown })._wails;
+    saveSpy.mockRestore();
+  });
+
+  it('opens as a standalone full-screen page with no sheet handle or top-right close button and closes on Android Back', () => {
+    const handleClose = vi.fn();
+    render(<SettingsModal isOpen={true} onClose={handleClose} store={store} />);
+
+    const modal = screen.getByTestId('settings-modal');
+    expect(modal).toHaveAttribute('data-presentation', 'page');
+    expect(modal).toHaveClass('is-android-page');
+    expect(screen.queryByTestId('settings-sheet-handle')).toBeNull();
+    expect(screen.queryByTestId('settings-close-btn')).toBeNull();
+
+    act(() => {
+      const handled = dispatchBackPress();
+      expect(handled).toBe(true);
+    });
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Back and Save in the footer, persists settings on Save, and closes cleanly on Back', async () => {
+    const handleClose = vi.fn();
+    render(<SettingsModal isOpen={true} onClose={handleClose} store={store} />);
+
+    expect(screen.queryByTestId('settings-done-btn')).toBeNull();
+    const backBtn = screen.getByTestId('settings-back-btn');
+    const saveBtn = screen.getByTestId('settings-save-btn');
+    expect(backBtn).toHaveTextContent('Back');
+    expect(saveBtn).toHaveTextContent('Save');
+
+    // Back closes without calling saveSettings directly
+    saveSpy.mockClear();
+    fireEvent.click(backBtn);
+    expect(handleClose).toHaveBeenCalledTimes(1);
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    // Save persists settings before closing
+    fireEvent.click(saveBtn);
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      expect(handleClose).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('places Reset in a separate destructive card below settings controls with confirmation preserved', async () => {
+    const handleClose = vi.fn();
+    render(<SettingsModal isOpen={true} onClose={handleClose} store={store} />);
+
+    const body = document.querySelector('.settings-modal-body');
+    const footer = document.querySelector('.settings-modal-footer');
+    const resetCard = screen.getByTestId('settings-reset-card');
+    const resetBtn = screen.getByTestId('settings-reset-btn');
+
+    expect(body).toContainElement(resetCard);
+    expect(footer).not.toContainElement(resetCard);
+    expect(resetCard).toContainElement(resetBtn);
+
+    fireEvent.click(resetBtn);
+    expect(screen.getByTestId('settings-reset-confirm-box')).toBeInTheDocument();
+    expect(handleClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('settings-cancel-reset-btn'));
+    expect(screen.queryByTestId('settings-reset-confirm-box')).toBeNull();
+
+    // Confirm reset works cleanly without closing page
+    await act(async () => {
+      await store.updateSettings({ defaultDirection: 'rtl' });
+    });
+    fireEvent.click(screen.getByTestId('settings-reset-btn'));
+    fireEvent.click(screen.getByTestId('settings-confirm-reset-btn'));
+    await waitFor(() => {
+      expect(store.getSettings().defaultDirection).toBe('auto');
+    });
+    expect(handleClose).not.toHaveBeenCalled();
+  });
+
+  it('hides Show Table of Contents and stray divider while preserving underlying preference', () => {
+    render(<SettingsModal isOpen={true} onClose={vi.fn()} store={store} />);
+
+    const card = screen.getByTestId('settings-toggles-card');
+    expect(screen.queryByTestId('settings-show-toc-checkbox')).toBeNull();
+    expect(screen.queryByText('Show Table of Contents')).toBeNull();
+    expect(card.querySelector('.setting-toggle-divider')).toBeNull();
+
+    // Restore tabs remains available
+    expect(screen.getByTestId('settings-restore-tabs-checkbox')).toBeInTheDocument();
+
+    // Underlying preference is preserved
+    expect(store.getSettings().showTableOfContents).toBe(true);
+    expect(store.getSettings().showToc).toBe(true);
+  });
+
+  it('defines Android full-screen page CSS rules scoped to html.android-runtime without rounded top corners', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, 'preferences.css'), 'utf-8');
+    expect(css).toContain('settings-page-enter');
+    expect(css).not.toContain('settings-sheet-slide-up');
+    expect(css).toMatch(/html\.android-runtime\s+\.settings-modal-container[\s\S]*?border-radius:\s*0;/);
+    expect(css).toMatch(/html\.android-runtime\s+\.settings-modal-body[\s\S]*?overflow-y:\s*auto;/);
+    expect(css).toMatch(/html\.android-runtime\s+\.settings-modal-body[\s\S]*?overscroll-behavior:\s*contain;/);
+    expect(css).toMatch(/html\.android-runtime\s+\.settings-modal-footer[\s\S]*?env\(safe-area-inset-bottom/);
+    expect(css).toMatch(/@media\s*\(orientation:\s*landscape\)/);
   });
 });

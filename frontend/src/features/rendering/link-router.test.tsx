@@ -5,11 +5,18 @@ import { classifyLink, resolveRelativePath, dispatchLink } from './link-router';
 import { MarkdownLink } from './components/MarkdownLink';
 import { MarkdownViewer } from './MarkdownViewer';
 
-vi.mock('@wailsio/runtime', () => ({
-  Browser: {
-    OpenURL: vi.fn().mockResolvedValue(undefined),
-  },
-}));
+vi.mock('@wailsio/runtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@wailsio/runtime')>();
+  return {
+    ...actual,
+    Browser: {
+      OpenURL: vi.fn().mockResolvedValue(undefined),
+    },
+    System: {
+      IsAndroid: vi.fn(() => false),
+    },
+  };
+});
 
 describe('Link Router & Protocol Dispatcher (US-011.3)', () => {
   beforeEach(() => {

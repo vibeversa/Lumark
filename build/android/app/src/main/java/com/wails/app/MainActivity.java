@@ -15,14 +15,22 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.os.SystemClock;
+import android.widget.Toast;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebChromeClient.FileChooserParams;
@@ -32,10 +40,15 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewFeature;
 
 import org.json.JSONObject;
 
@@ -44,8 +57,11 @@ import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * MainActivity hosts the WebView and manages the Wails application lifecycle.
@@ -89,10 +105,36 @@ public class MainActivity extends AppCompatActivity {
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
 
+    // External document intent handling (ACTION_VIEW / ACTION_SEND)
+    private static final long DUPLICATE_INTENT_WINDOW_MS = 1500L;
+    private static final long MAX_INTENT_FILE_BYTES = 64L * 1024L * 1024L;
+    private final Object openDocLock = new Object();
+    private final List<JSONObject> pendingOpenDocumentEvents = new ArrayList<>();
+    private boolean pageReady = false;
+    private String lastProcessedIntentSignature = null;
+    private long lastProcessedIntentTimeMs = 0L;
+    private boolean bypassBackGuard = false;
+    private int backRequestSeq = 0;
+    private static final long DOUBLE_BACK_EXIT_WINDOW_MS = 2000L;
+    private String exitConfirmMessageOverride = null;
+    private long lastRootBackPressMs = 0L;
+    private Toast exitToast = null;
+    private WebView printWebView = null;
+    private OnBackPressedCallback backPressedCallback;
+    private static final String PREFS_THEME_NAME = "lumark_theme_prefs";
+    private static final String PREF_RESOLVED_THEME = "resolved_theme";
+    private static final String PREF_THEME_MODE = "theme_mode";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Apply persisted theme before inflating the window content so system
+        // bars and background match Lumark's explicit theme on the first frame.
+        applyPersistedThemeOnStartup();
         setContentView(R.layout.activity_main);
+
+        // Register deterministic AndroidX Back dispatcher callback (API 29+ safe)
+        setupBackPressedHandler();
 
         // Initialize the native Go library
         bridge = new WailsBridge(this);
@@ -103,6 +145,17 @@ public class MainActivity extends AppCompatActivity {
 
         // Load the application
         loadApplication();
+
+        // Handle any launch intent (ACTION_VIEW / ACTION_SEND) when not recreating
+        handleIncomingIntent(getIntent(), savedInstanceState != null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        resetExitConfirmation();
+        setIntent(intent);
+        handleIncomingIntent(intent, false);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -119,6 +172,10 @@ public class MainActivity extends AppCompatActivity {
         settings.setAllowContentAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+
+        // Disable Android 10+ / OEM Force Dark & WebView algorithmic darkening
+        // so Lumark's explicit Light/Dark theme selection always takes precedence.
+        disableWebViewForceDark(webView, settings);
 
         // Enable debugging in debug builds
         if (DEBUG) {
@@ -215,11 +272,15 @@ public class MainActivity extends AppCompatActivity {
                 // Now that JS listeners are mounted, push a snapshot of the
                 // current battery / network / theme so the UI starts populated.
                 emitSystemSnapshot();
+                // Flush any queued external-document intents after initial commit.
+                view.post(() -> flushPendingOpenDocumentEvents());
             }
         });
 
         // Add JavaScript interface for Go communication
         webView.addJavascriptInterface(new WailsJSBridge(bridge, webView), "wails");
+        // Add narrowly scoped Lumark Android bridge (theme sync, native print)
+        webView.addJavascriptInterface(new LumarkAndroidBridge(), "lumarkAndroid");
 
         // A WebChromeClient is required for HTML <input type="file"> elements to
         // work; without onShowFileChooser the WebView silently ignores clicks on
@@ -598,42 +659,347 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * Copy a content URI into the app cache and return its filesystem path.
+     * Copy a content URI into the app cache using a single unified, deterministic
+     * URI-keyed directory (`docs/<sha256-16>/<name>`) so reopening the same file
+     * through either the SAF picker or ACTION_VIEW/ACTION_SEND resolves to the
+     * exact same cached path and activates its existing tab.
+     * Note: keyed by URI string (not content hash or filename), so distinct files
+     * with identical filenames or contents remain separate documents.
      */
     @Nullable
     private String copyUriToCache(Uri uri) {
-        String name = "document";
-        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0 && cursor.getString(idx) != null) {
-                    name = new File(cursor.getString(idx)).getName();
-                }
-            }
-        } catch (Exception ignored) {
-        }
+        return copyDocumentUriToCache(uri, null, false);
+    }
 
+    @Nullable
+    private String copyDocumentUriToCache(Uri uri, @Nullable String preferredDisplayName, boolean enforceSizeLimit) {
+        String name = preferredDisplayName;
+        if (name == null || name.trim().isEmpty()) {
+            name = "document";
+            try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (idx >= 0 && !cursor.isNull(idx)) {
+                        name = cursor.getString(idx);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        name = sanitizeIntentFilename(name);
+
+        File tempFile = null;
         try {
-            File dir = new File(getCacheDir(), "wails-picker/" + System.nanoTime());
-            if (!dir.mkdirs()) {
+            String key = sha256Prefix(uri.toString(), 16);
+            File dir = new File(getCacheDir(), "docs/" + key);
+            if (!dir.exists() && !dir.mkdirs()) {
                 return null;
             }
             File out = new File(dir, name);
+            tempFile = new File(dir, ".tmp-" + System.nanoTime());
+            long totalBytes = 0L;
             try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream os = new FileOutputStream(out)) {
+                 OutputStream os = new FileOutputStream(tempFile)) {
                 if (in == null) {
                     return null;
                 }
                 byte[] buf = new byte[64 * 1024];
                 int n;
                 while ((n = in.read(buf)) > 0) {
+                    if (enforceSizeLimit) {
+                        totalBytes += n;
+                        if (totalBytes > MAX_INTENT_FILE_BYTES) {
+                            Log.w(TAG, "Intent document exceeds max supported size: " + totalBytes);
+                            return null;
+                        }
+                    }
                     os.write(buf, 0, n);
                 }
+                os.flush();
             }
+            if (out.exists() && !out.delete()) {
+                Log.w(TAG, "Could not replace previous cached document");
+            }
+            if (!tempFile.renameTo(out)) {
+                Log.e(TAG, "Failed to move temporary document into place");
+                return null;
+            }
+            tempFile = null;
             return out.getAbsolutePath();
         } catch (Exception e) {
-            Log.e(TAG, "Failed to copy picked document", e);
+            Log.e(TAG, "Failed to copy document URI to cache", e);
             return null;
+        } finally {
+            if (tempFile != null && tempFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tempFile.delete();
+            }
+        }
+    }
+
+    /**
+     * Handle incoming ACTION_VIEW / ACTION_SEND intents for Markdown documents.
+     * Copies content:// (and safe non-private file://) URIs off the main thread
+     * and emits "android:open-document" once the WebView page is ready.
+     */
+    private void handleIncomingIntent(@Nullable Intent intent, boolean isRecreated) {
+        if (intent == null || isRecreated) {
+            return;
+        }
+        final String action = intent.getAction();
+        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) {
+            return;
+        }
+
+        final Uri uri = extractDocumentUri(intent, action);
+        if (uri == null) {
+            return;
+        }
+
+        final String signature = action + "|" + uri.toString();
+        final long now = System.currentTimeMillis();
+        synchronized (openDocLock) {
+            if (signature.equals(lastProcessedIntentSignature)
+                    && (now - lastProcessedIntentTimeMs) < DUPLICATE_INTENT_WINDOW_MS) {
+                if (DEBUG) Log.d(TAG, "Ignoring duplicate document intent: " + signature);
+                return;
+            }
+            lastProcessedIntentSignature = signature;
+            lastProcessedIntentTimeMs = now;
+        }
+
+        final String scheme = uri.getScheme();
+        if (!"content".equals(scheme) && !"file".equals(scheme)) {
+            Log.w(TAG, "Ignoring unsupported document URI scheme: " + scheme);
+            return;
+        }
+        if ("file".equals(scheme) && !isIntentFileUriSafe(uri)) {
+            Log.w(TAG, "Rejected unsafe file:// intent URI pointing inside app-private storage");
+            emitOpenDocumentError("Access to private application path is not allowed");
+            return;
+        }
+
+        // Persist URI read permission only if the sender explicitly marked it persistable.
+        if ("content".equals(scheme)
+                && (intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+            try {
+                getContentResolver().takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // Temporary read grant delivered with the intent remains valid for this open.
+            }
+        }
+
+        final String declaredMime = intent.getType();
+        final String resolvedMime = (declaredMime != null && !declaredMime.trim().isEmpty())
+                ? declaredMime
+                : getContentResolver().getType(uri);
+
+        new Thread(() -> {
+            final String displayName = resolveIntentDisplayName(uri);
+            if (!isSupportedMarkdownDocument(uri, resolvedMime, displayName)) {
+                Log.w(TAG, "Ignoring non-Markdown intent document (mime=" + resolvedMime
+                        + ", name=" + displayName + ")");
+                return;
+            }
+
+            final String cachedPath = copyIntentUriToCache(uri, displayName);
+            if (cachedPath == null) {
+                emitOpenDocumentError("Failed to read Markdown document: " + displayName);
+                return;
+            }
+
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("path", cachedPath);
+                payload.put("filename", displayName);
+                payload.put("uri", uri.toString());
+                if (resolvedMime != null) {
+                    payload.put("mimeType", resolvedMime);
+                }
+                enqueueOrEmitDocumentEvent("android:open-document", payload);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to construct open-document payload", e);
+                emitOpenDocumentError("Failed to open document");
+            }
+        }, "lumark-intent-loader").start();
+    }
+
+    @Nullable
+    private Uri extractDocumentUri(Intent intent, String action) {
+        if (Intent.ACTION_VIEW.equals(action)) {
+            return intent.getData();
+        }
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri stream;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                stream = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+            } else {
+                //noinspection deprecation
+                stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            }
+            if (stream != null) {
+                return stream;
+            }
+            if (intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+                return intent.getClipData().getItemAt(0).getUri();
+            }
+        }
+        return null;
+    }
+
+    private boolean isIntentFileUriSafe(Uri uri) {
+        String rawPath = uri.getPath();
+        if (rawPath == null || rawPath.isEmpty()) {
+            return false;
+        }
+        try {
+            String canonical = new File(rawPath).getCanonicalPath();
+            String[] privateRoots = new String[]{
+                    getApplicationInfo().dataDir,
+                    getFilesDir().getCanonicalPath(),
+                    getCacheDir().getCanonicalPath()
+            };
+            for (String root : privateRoots) {
+                if (root == null || root.isEmpty()) continue;
+                String canonicalRoot = new File(root).getCanonicalPath();
+                if (canonical.equals(canonicalRoot) || canonical.startsWith(canonicalRoot + File.separator)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String resolveIntentDisplayName(Uri uri) {
+        String candidate = null;
+        if ("content".equals(uri.getScheme())) {
+            try (Cursor cursor = getContentResolver().query(
+                    uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (idx >= 0 && !cursor.isNull(idx)) {
+                        candidate = cursor.getString(idx);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (candidate == null || candidate.trim().isEmpty()) {
+            candidate = uri.getLastPathSegment();
+        }
+        return sanitizeIntentFilename(candidate);
+    }
+
+    private String sanitizeIntentFilename(@Nullable String raw) {
+        if (raw == null) {
+            return "document.md";
+        }
+        String normalized = raw.replace('\\', '/').replace("\0", "");
+        int slash = normalized.lastIndexOf('/');
+        String name = (slash >= 0 ? normalized.substring(slash + 1) : normalized).trim();
+        if (name.isEmpty() || ".".equals(name) || "..".equals(name)) {
+            return "document.md";
+        }
+        return name;
+    }
+
+    private boolean isSupportedMarkdownExtension(@Nullable String name) {
+        if (name == null) return false;
+        String lower = name.trim().toLowerCase(Locale.ROOT);
+        return lower.endsWith(".md") || lower.endsWith(".markdown");
+    }
+
+    private String normalizeMimeType(@Nullable String mimeType) {
+        if (mimeType == null) return "";
+        String trimmed = mimeType.trim();
+        int semi = trimmed.indexOf(';');
+        if (semi >= 0) {
+            trimmed = trimmed.substring(0, semi);
+        }
+        return trimmed.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isSupportedMarkdownDocument(Uri uri, @Nullable String mimeType, String displayName) {
+        String mime = normalizeMimeType(mimeType);
+        if ("text/markdown".equals(mime) || "text/x-markdown".equals(mime)) {
+            return true;
+        }
+        if (mime.isEmpty()
+                || "text/plain".equals(mime)
+                || "application/octet-stream".equals(mime)
+                || "*/*".equals(mime)) {
+            return isSupportedMarkdownExtension(displayName)
+                    || isSupportedMarkdownExtension(uri.getPath());
+        }
+        return false;
+    }
+
+    @Nullable
+    private String copyIntentUriToCache(Uri uri, String displayName) {
+        return copyDocumentUriToCache(uri, displayName, true);
+    }
+
+    private String sha256Prefix(String input, int hexChars) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(String.format(Locale.ROOT, "%02x", b));
+            }
+            return sb.substring(0, Math.min(hexChars, sb.length()));
+        } catch (Exception e) {
+            return Long.toHexString(input.hashCode() & 0xffffffffL);
+        }
+    }
+
+    private void enqueueOrEmitDocumentEvent(String eventName, JSONObject payload) {
+        boolean emitNow;
+        synchronized (openDocLock) {
+            emitNow = pageReady && bridge != null;
+            if (!emitNow) {
+                try {
+                    JSONObject wrapped = new JSONObject();
+                    wrapped.put("event", eventName);
+                    wrapped.put("payload", payload);
+                    pendingOpenDocumentEvents.add(wrapped);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        if (emitNow) {
+            bridge.emitEvent(eventName, payload.toString());
+        }
+    }
+
+    private void flushPendingOpenDocumentEvents() {
+        List<JSONObject> toEmit;
+        synchronized (openDocLock) {
+            pageReady = true;
+            if (pendingOpenDocumentEvents.isEmpty() || bridge == null) {
+                return;
+            }
+            toEmit = new ArrayList<>(pendingOpenDocumentEvents);
+            pendingOpenDocumentEvents.clear();
+        }
+        for (JSONObject wrapped : toEmit) {
+            String eventName = wrapped.optString("event", "");
+            JSONObject payload = wrapped.optJSONObject("payload");
+            if (!eventName.isEmpty() && payload != null && bridge != null) {
+                bridge.emitEvent(eventName, payload.toString());
+            }
+        }
+    }
+
+    private void emitOpenDocumentError(String message) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("error", message);
+            enqueueOrEmitDocumentEvent("android:open-document-error", payload);
+        } catch (Exception ignored) {
         }
     }
 
@@ -887,6 +1253,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        resetExitConfirmation();
         if (bridge != null) {
             bridge.onPause();
         }
@@ -915,21 +1282,369 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        resetExitConfirmation();
         unregisterSystemEventReceivers();
+        if (printWebView != null) {
+            printWebView.destroy();
+            printWebView = null;
+        }
         if (bridge != null) {
             bridge.shutdown();
+            bridge = null;
         }
         if (webView != null) {
             webView.destroy();
+            webView = null;
         }
     }
 
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+    @SuppressWarnings("deprecation")
+    private void disableWebViewForceDark(@Nullable WebView targetWebView, WebSettings settings) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && targetWebView != null) {
+                targetWebView.setForceDarkAllowed(false);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                    WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false);
+                }
+            } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+                WebSettingsCompat.setForceDark(settings, WebSettingsCompat.FORCE_DARK_OFF);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to disable WebView Force Dark", t);
+        }
+    }
+
+    private void applyPersistedThemeOnStartup() {
+        try {
+            android.content.SharedPreferences prefs =
+                    getSharedPreferences(PREFS_THEME_NAME, Context.MODE_PRIVATE);
+            String mode = prefs.getString(PREF_THEME_MODE, "system");
+            String resolved = prefs.getString(PREF_RESOLVED_THEME, null);
+
+            if ("light".equalsIgnoreCase(mode)) {
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+                resolved = "light";
+            } else if ("dark".equalsIgnoreCase(mode)) {
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+                resolved = "dark";
+            } else {
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+                if (resolved == null) {
+                    int uiMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+                    resolved = (uiMode == Configuration.UI_MODE_NIGHT_YES) ? "dark" : "light";
+                }
+            }
+            applyNativeSystemTheme(resolved, mode);
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to apply persisted startup theme", e);
+        }
+    }
+
+    /**
+     * Synchronize Android system bar colors, icon contrast, and AppCompat night
+     * mode with Lumark's resolved theme ("light" or "dark") and preference mode.
+     */
+    private void applyNativeSystemTheme(@Nullable String resolvedTheme) {
+        applyNativeSystemTheme(resolvedTheme, null);
+    }
+
+    private void applyNativeSystemTheme(@Nullable String resolvedTheme, @Nullable String themeMode) {
+        final boolean isLight = "light".equalsIgnoreCase(resolvedTheme);
+        final int barColor = isLight ? Color.parseColor("#F2F1EC") : Color.parseColor("#242320");
+        final int bgColor = isLight ? Color.parseColor("#F7F3EB") : Color.parseColor("#1C1B18");
+
+        try {
+            android.content.SharedPreferences.Editor ed =
+                    getSharedPreferences(PREFS_THEME_NAME, Context.MODE_PRIVATE).edit();
+            ed.putString(PREF_RESOLVED_THEME, isLight ? "light" : "dark");
+            if (themeMode != null && ("light".equals(themeMode) || "dark".equals(themeMode) || "system".equals(themeMode))) {
+                ed.putString(PREF_THEME_MODE, themeMode);
+            }
+            ed.apply();
+        } catch (Exception ignored) {
+        }
+
+        runOnUiThread(() -> {
+            try {
+                if ("light".equalsIgnoreCase(themeMode)) {
+                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+                } else if ("dark".equalsIgnoreCase(themeMode)) {
+                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+                } else if ("system".equalsIgnoreCase(themeMode)) {
+                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+                }
+
+                getWindow().setStatusBarColor(barColor);
+                getWindow().setNavigationBarColor(bgColor);
+                getWindow().setBackgroundDrawable(new ColorDrawable(bgColor));
+
+                WindowInsetsControllerCompat controller =
+                        new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+                controller.setAppearanceLightStatusBars(isLight);
+                controller.setAppearanceLightNavigationBars(isLight);
+
+                if (webView != null) {
+                    webView.setBackgroundColor(bgColor);
+                    disableWebViewForceDark(webView, webView.getSettings());
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to apply native system theme", e);
+            }
+        });
+    }
+
+    /**
+     * Print the currently rendered active WebView directly via Android's
+     * PrintManager so rendered Markdown, KaTeX, Mermaid, Shiki, and local
+     * images print identically to what the user sees, governed by @media print.
+     * Never destroys or replaces the active WebView.
+     */
+    private void startActiveWebViewPrint(@Nullable String jobName) {
+        final String safeJobName = (jobName == null || jobName.trim().isEmpty())
+                ? "Lumark Document"
+                : jobName.trim();
+
+        runOnUiThread(() -> {
+            try {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (webView == null) {
+                    emitOpenDocumentError("Document view is not ready for printing.");
+                    return;
+                }
+                PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                if (printManager == null) {
+                    Toast.makeText(this, "Printing is not available on this device.", Toast.LENGTH_SHORT).show();
+                    emitOpenDocumentError("Printing is not available on this device.");
+                    return;
+                }
+                Log.i(TAG, "Starting native Android print job: " + safeJobName);
+                disableWebViewForceDark(webView, webView.getSettings());
+                PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(safeJobName);
+                printManager.print(
+                        safeJobName,
+                        adapter,
+                        new PrintAttributes.Builder().build()
+                );
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to start active WebView print job", e);
+                Toast.makeText(this, "Unable to open print dialog on this device.", Toast.LENGTH_SHORT).show();
+                emitOpenDocumentError("Unable to open print dialog on this device.");
+            }
+        });
+    }
+
+    /**
+     * Fallback print path using an off-screen WebView if needed.
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void startPrintJob(@Nullable String jobName, @Nullable String htmlContent) {
+        final String safeJobName = (jobName == null || jobName.trim().isEmpty())
+                ? "Lumark Document"
+                : jobName.trim();
+        final String safeHtml = htmlContent == null ? "" : htmlContent;
+
+        runOnUiThread(() -> {
+            try {
+                PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                if (printManager == null) {
+                    emitOpenDocumentError("Printing is not available on this device.");
+                    return;
+                }
+
+                if (printWebView != null) {
+                    printWebView.destroy();
+                    printWebView = null;
+                }
+
+                WebView wv = new WebView(this);
+                WebSettings s = wv.getSettings();
+                s.setJavaScriptEnabled(false);
+                s.setAllowFileAccess(false);
+                s.setAllowContentAccess(false);
+                s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                disableWebViewForceDark(wv, s);
+
+                wv.setWebViewClient(new WebViewClient() {
+                    @Nullable
+                    @Override
+                    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        if (request.getUrl().getHost() != null
+                                && request.getUrl().getHost().equals(WAILS_HOST)
+                                && assetLoader != null) {
+                            String path = request.getUrl().getPath();
+                            if (path != null && path.startsWith("/__capture__/")) {
+                                return serveCaptureFile(path.substring("/__capture__/".length()), request);
+                            }
+                            return assetLoader.shouldInterceptRequest(request.getUrl());
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        try {
+                            PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(safeJobName);
+                            printManager.print(
+                                    safeJobName,
+                                    adapter,
+                                    new PrintAttributes.Builder().build()
+                            );
+                        } catch (Exception e) {
+                            Log.e(TAG, "Failed to start Android print job", e);
+                            emitOpenDocumentError("Unable to open print dialog on this device.");
+                        }
+                    }
+                });
+
+                printWebView = wv;
+                wv.loadDataWithBaseURL(
+                        WAILS_SCHEME + "://" + WAILS_HOST + "/",
+                        safeHtml,
+                        "text/html",
+                        "UTF-8",
+                        null
+                );
+            } catch (Exception e) {
+                Log.e(TAG, "startPrintJob failed", e);
+                emitOpenDocumentError("Unable to prepare document for printing.");
+            }
+        });
+    }
+
+    /**
+     * Narrowly scoped JS bridge for Lumark Android-native integrations.
+     */
+    private final class LumarkAndroidBridge {
+        @JavascriptInterface
+        public void setSystemTheme(String resolvedTheme) {
+            applyNativeSystemTheme(resolvedTheme, null);
+        }
+
+        @JavascriptInterface
+        public void setSystemThemeWithMode(String resolvedTheme, String themeMode) {
+            applyNativeSystemTheme(resolvedTheme, themeMode);
+        }
+
+        @JavascriptInterface
+        public void printActiveDocument(String jobName) {
+            startActiveWebViewPrint(jobName);
+        }
+
+        @JavascriptInterface
+        public void printDocument(String jobName, String htmlContent) {
+            startPrintJob(jobName, htmlContent);
+        }
+
+        @JavascriptInterface
+        public void setExitConfirmMessage(String message) {
+            exitConfirmMessageOverride = (message != null && !message.trim().isEmpty())
+                    ? message.trim()
+                    : null;
+        }
+    }
+
+    private void setupBackPressedHandler() {
+        backPressedCallback = new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                dispatchAndroidBack();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backPressedCallback);
+    }
+
+    /**
+     * Deterministic Back dispatch:
+     * - Never interprets a missing JS response, error, or unmounted page as
+     *   permission to finish the Activity.
+     * - Only allows normal Android root Back exit when JS explicitly returns
+     *   "exit" (meaning Home is active with no open overlays).
+     * - Uses a monotonic sequence counter so stale async callbacks are ignored.
+     */
+    private void dispatchAndroidBack() {
+        if (bypassBackGuard || webView == null) {
+            bypassBackGuard = false;
+            performDefaultSystemBack();
+            return;
+        }
+        if (!pageReady) {
+            if (DEBUG) Log.d(TAG, "Ignoring Back press before WebView page is ready");
+            return;
+        }
+
+        final int requestSeq = ++backRequestSeq;
+        webView.evaluateJavascript(
+                "(function(){"
+                        + "try {"
+                        + "  if (typeof window.__lumarkHandleBackAction === 'function') {"
+                        + "    return window.__lumarkHandleBackAction();"
+                        + "  }"
+                        + "  return 'handled';"
+                        + "} catch (e) { return 'handled'; }"
+                        + "})()",
+                value -> {
+                    if (requestSeq != backRequestSeq) {
+                        return;
+                    }
+                    // evaluateJavascript JSON-encodes string returns (e.g. "\"exit\"").
+                    boolean shouldExit = "\"exit\"".equals(value);
+                    runOnUiThread(() -> {
+                        if (requestSeq != backRequestSeq) {
+                            return;
+                        }
+                        if (!shouldExit) {
+                            resetExitConfirmation();
+                            return;
+                        }
+                        handleDoubleBackExit();
+                    });
+                }
+        );
+    }
+
+    /**
+     * Standard Android double-Back confirmation at root Home.
+     * - First Back press consumes the event and shows a Persian Toast.
+     * - Second Back press within 2 seconds performs normal Android root exit.
+     */
+    private void handleDoubleBackExit() {
+        long now = SystemClock.elapsedRealtime();
+        if (lastRootBackPressMs > 0L && (now - lastRootBackPressMs) <= DOUBLE_BACK_EXIT_WINDOW_MS) {
+            resetExitConfirmation();
+            performDefaultSystemBack();
+            return;
+        }
+        lastRootBackPressMs = now;
+        if (exitToast != null) {
+            exitToast.cancel();
+        }
+        String message = exitConfirmMessageOverride != null
+                ? exitConfirmMessageOverride
+                : getString(R.string.exit_confirm_message);
+        exitToast = Toast.makeText(this, message, Toast.LENGTH_SHORT);
+        exitToast.show();
+    }
+
+    private void resetExitConfirmation() {
+        lastRootBackPressMs = 0L;
+        if (exitToast != null) {
+            exitToast.cancel();
+            exitToast = null;
+        }
+    }
+
+    private void performDefaultSystemBack() {
+        if (backPressedCallback != null) {
+            backPressedCallback.setEnabled(false);
+            try {
+                getOnBackPressedDispatcher().onBackPressed();
+            } finally {
+                backPressedCallback.setEnabled(true);
+            }
         }
     }
 }

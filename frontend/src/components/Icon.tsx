@@ -26,7 +26,9 @@ export type IconName =
   | 'maximize'
   | 'book-open'
   | 'home'
-  | 'more-horizontal';
+  | 'more-horizontal'
+  | 'menu'
+  | 'info';
 
 export interface IconProps extends React.SVGAttributes<SVGElement> {
   name: IconName;
@@ -222,6 +224,24 @@ export const Icon: React.FC<IconProps> = ({
             <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
             <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
             <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          </>
+        );
+
+      case 'menu':
+        return (
+          <>
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </>
+        );
+
+      case 'info':
+        return (
+          <>
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
           </>
         );
 

@@ -6,14 +6,16 @@ import { MarkdownViewer } from './MarkdownViewer';
 import { AppShell } from './features/shell/AppShell';
 import { loadDroppedFiles } from './features/shell/batchLoader';
 import { tabStore } from './features/tabs/tabStore';
+import { getDocumentIdentityKey } from './features/tabs/tabUtils';
 import type { TabItem } from './features/tabs/types';
 
 import { triggerPrint } from './features/viewport/printController';
-import { SettingsModal, settingsStore } from './features/preferences';
-import { recentsStore, useRecentFiles } from './features/recents';
+import { SettingsModal, settingsStore, WailsSettingsAdapter } from './features/preferences';
+import { recentsStore, useRecentFiles, WailsRecentsAdapter, isWailsRuntimeAvailable } from './features/recents';
 import { restoreTabsOnStartup, saveOpenTabsToSettings, handleFileChanged, syncTabWatches, WailsWatcherAdapter } from './features/tabs';
 import { ErrorBoundary } from './features/errors';
 import { ToastContainer, defaultToastStore } from './features/notifications';
+import { isAndroidRuntime } from './utils/platform';
 
 interface DocumentTabRendererProps {
   tab: TabItem;
@@ -67,6 +69,7 @@ const DocumentTabRenderer = React.memo<DocumentTabRendererProps>(({ tab, onOpenD
         </div>
       )}
       <MarkdownViewer
+        tabId={tab.id}
         document={documentProp}
         dominanceBidi={true}
         onOpenDocument={onOpenDocument}
@@ -82,12 +85,21 @@ export function App() {
   const { recentFiles, addRecentFile, removeRecentFile, clearRecentFiles } = useRecentFiles(recentsStore);
 
   const handleOpenFileRef = useRef<() => Promise<void>>();
+  const inFlightLoadsRef = useRef<Map<string, Promise<void>>>(new Map());
 
-  const loadDocumentPath = useCallback((path: string, silent = false) => {
-    SpikeDocumentService.LoadFile(path)
+  const loadDocumentPath = useCallback((path: string, silent = false, sourceUri?: string) => {
+    const trimmedPath = path.trim();
+    const identityKey = getDocumentIdentityKey({ filePath: trimmedPath, sourceUri });
+    const existingLoad = inFlightLoadsRef.current.get(identityKey);
+    if (existingLoad) {
+      return;
+    }
+
+    const loadPromise = SpikeDocumentService.LoadFile(trimmedPath)
       .then((d) => {
         const tab = tabStore.openTab({
           filePath: d.filePath,
+          sourceUri,
           filename: d.filename,
           parentDir: d.dir,
           content: d.content,
@@ -97,16 +109,17 @@ export function App() {
           tabStore.switchTab(tab.id);
         }
         addRecentFile(d.filePath);
-        if (!silent) {
+        if (!silent && !isAndroidRuntime()) {
           defaultToastStore.showSuccess(`Loaded ${d.filename}`);
         }
       })
       .catch((err) => {
         console.error('Failed to load document:', err);
-        const parts = path.replace(/\\/g, '/').split('/').filter(Boolean);
+        const parts = trimmedPath.replace(/\\/g, '/').split('/').filter(Boolean);
         const filename = parts.length > 0 ? parts[parts.length - 1] : 'document.md';
         const tab = tabStore.openTab({
-          filePath: path,
+          filePath: trimmedPath,
+          sourceUri,
           filename,
           content: '',
           status: 'error',
@@ -116,7 +129,12 @@ export function App() {
           tabStore.switchTab(tab.id);
         }
         defaultToastStore.showError(err, () => handleOpenFileRef.current?.());
+      })
+      .finally(() => {
+        inFlightLoadsRef.current.delete(identityKey);
       });
+
+    inFlightLoadsRef.current.set(identityKey, loadPromise);
   }, [addRecentFile]);
 
   const handlePrint = useCallback(() => {
@@ -139,6 +157,12 @@ export function App() {
     });
 
     const initializeStartup = async () => {
+      // Wire frontend stores to persistent Go services when running inside Wails
+      if (isWailsRuntimeAvailable()) {
+        recentsStore.setAdapter(new WailsRecentsAdapter());
+        settingsStore.setAdapter(new WailsSettingsAdapter());
+      }
+
       try {
         await recentsStore.load();
       } catch (err) {
@@ -147,7 +171,7 @@ export function App() {
 
       try {
         await settingsStore.load();
-        // Step 1: Restore previously open tabs into the store without setting any active (activeTabId remains null / Home)
+        // Step 1: Restore previously open tabs in order and reactivate last active tab if available
         await restoreTabsOnStartup({
           tabStore,
           settingsStore,
@@ -197,15 +221,46 @@ export function App() {
     });
 
     let saveTabsTimer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribeTabs = tabStore.subscribe(() => {
+    let lastFlushedTabsKey: string | null = null;
+    const computeTabsSaveKey = () => {
+      const state = tabStore.getState();
+      const paths = state.tabs
+        .map((t) => t.filePath)
+        .filter((p) => p && !p.startsWith('untitled:') && p.trim().length > 0);
+      const activePath = tabStore.getActiveTab()?.filePath ?? '';
+      return JSON.stringify({ paths, activePath });
+    };
+    const flushTabSave = () => {
       if (!isStartupComplete) return;
       clearTimeout(saveTabsTimer);
+      saveTabsTimer = undefined;
+      const key = computeTabsSaveKey();
+      if (key === lastFlushedTabsKey) return;
+      lastFlushedTabsKey = key;
+      saveOpenTabsToSettings(tabStore, settingsStore).catch((err) => {
+        lastFlushedTabsKey = null;
+        console.warn('Failed to save open tabs to settings:', err);
+      });
+    };
+
+    const unsubscribeTabs = tabStore.subscribe(() => {
+      if (!isStartupComplete) return;
+      lastFlushedTabsKey = null;
+      clearTimeout(saveTabsTimer);
       saveTabsTimer = setTimeout(() => {
-        saveOpenTabsToSettings(tabStore, settingsStore).catch((err) => {
-          console.warn('Failed to save open tabs to settings:', err);
-        });
+        saveTabsTimer = undefined;
+        flushTabSave();
       }, 200);
     });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushTabSave();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', flushTabSave);
+    window.addEventListener('beforeunload', flushTabSave);
 
     // Automatically synchronize OS file watches with currently open tabs
     const watcherAdapter = new WailsWatcherAdapter();
@@ -250,7 +305,9 @@ export function App() {
           tabStore.switchTab(tab.id);
         }
         addRecentFile(data.filePath);
-        defaultToastStore.showSuccess(`Loaded ${data.filename}`);
+        if (!isAndroidRuntime()) {
+          defaultToastStore.showSuccess(`Loaded ${data.filename}`);
+        }
       }
     });
 
@@ -260,6 +317,21 @@ export function App() {
       if (typeof p === 'string' && p.trim()) {
         loadDocumentPath(p.trim());
       }
+    });
+
+    Events.On('android:open-document', async (eventData: any) => {
+      await startupPromise;
+      const data = eventData?.data;
+      if (data && typeof data.path === 'string' && data.path.trim()) {
+        const sourceUri = typeof data.uri === 'string' && data.uri.trim() ? data.uri.trim() : undefined;
+        loadDocumentPath(data.path.trim(), false, sourceUri);
+      }
+    });
+
+    Events.On('android:open-document-error', async (eventData: any) => {
+      await startupPromise;
+      const message = eventData?.data?.error || 'Failed to open document';
+      defaultToastStore.showError(new Error(message), () => handleOpenFileRef.current?.());
     });
 
     // 3. Listen for debounced external file modifications / deletions
@@ -296,6 +368,9 @@ export function App() {
 
     return () => {
       window.removeEventListener('contextmenu', handleGlobalContextMenu);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', flushTabSave);
+      window.removeEventListener('beforeunload', flushTabSave);
       clearTimeout(saveTabsTimer);
       unsubscribeTabs();
       unsubscribeWatcher();
@@ -314,7 +389,9 @@ export function App() {
           for (const p of validPaths) {
             loadDocumentPath(p, true);
           }
-          defaultToastStore.showSuccess(`Loaded ${validPaths.length} documents`);
+          if (!isAndroidRuntime()) {
+            defaultToastStore.showSuccess(`Loaded ${validPaths.length} documents`);
+          }
         }
       }
     } catch (err) {

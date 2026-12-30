@@ -706,3 +706,654 @@ body.focus-mode .markdown-content {
 .status-dot.inactive {
   background-color: var(--border-strong);
 }
+
+/* ==========================================================================
+   Android Runtime Mobile Adaptations (Strictly scoped — desktop unchanged)
+   ========================================================================== */
+
+/* Remove default WebView blue tap highlight globally on Android without suppressing
+   intentional :active, selected, toggled, or keyboard :focus-visible styles. */
+html.android-runtime,
+html.android-runtime * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.android-runtime .app-shell-root,
+html.android-runtime .app-window {
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+}
+
+html.android-runtime .top-bar,
+html.android-runtime .app-header {
+  height: auto;
+  min-height: calc(52px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 0 0 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  --wails-draggable: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+html.android-runtime .android-header-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 52px;
+  padding-inline-start: max(8px, env(safe-area-inset-left, 0px));
+  padding-inline-end: max(8px, env(safe-area-inset-right, 0px));
+  width: 100%;
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-menu-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-header-title-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: start;
+}
+
+html.android-runtime .android-brand-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-header-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
+
+html.android-runtime .android-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-tab-count-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html.android-runtime .android-tab-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1.75px solid currentColor;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+html.android-runtime .android-header-title-btn.is-reading {
+  justify-content: flex-start;
+  padding-inline: 4px;
+}
+
+html.android-runtime .android-drawer-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-drawer-action-footer {
+  margin-top: auto;
+  padding: 12px 14px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-drawer-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--accent-teal);
+  color: var(--btn-primary-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+html.android-runtime .android-drawer-open-btn:active {
+  background-color: var(--accent-teal-hover);
+}
+
+html.android-runtime .android-focus-hint {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 960;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background-color: var(--bg-modal);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pill);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+html.android-runtime .android-header-row-tabs {
+  display: none;
+}
+
+/* Android Navigation Drawer */
+html.android-runtime .android-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background-color: var(--bg-backdrop);
+  display: flex;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+html.android-runtime .android-drawer {
+  width: min(300px, 82vw);
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background-color: var(--bg-modal);
+  color: var(--text-primary);
+  border-inline-end: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-inline-start: env(safe-area-inset-left, 0px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.android-runtime .android-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-drawer-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+html.android-runtime .android-drawer-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+html.android-runtime .android-drawer-close {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+html.android-runtime .android-drawer-nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 10px 12px;
+  gap: 2px;
+}
+
+html.android-runtime .android-drawer-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+html.android-runtime .android-drawer-item.active {
+  background-color: var(--accent-teal-soft);
+  color: var(--accent-teal);
+}
+
+html.android-runtime .android-drawer-item-action {
+  background-color: transparent;
+  color: var(--text-primary);
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+}
+
+html.android-runtime .android-drawer-item-action svg {
+  color: var(--accent-teal);
+}
+
+html.android-runtime .android-drawer-item-action:active {
+  background-color: var(--bg-chrome-hover);
+}
+
+html.android-runtime .android-drawer-item:active {
+  background-color: var(--bg-chrome-hover);
+}
+
+html.android-runtime .android-drawer-divider {
+  height: 1px;
+  background-color: var(--border-subtle);
+  margin: 8px 6px;
+}
+
+html.android-runtime .android-drawer-section {
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html.android-runtime .android-drawer-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding-inline-start: 4px;
+}
+
+html.android-runtime .android-drawer-theme-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+html.android-runtime .android-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--bg-control);
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+html.android-runtime .android-theme-chip.active {
+  background-color: var(--accent-teal-soft);
+  border-color: var(--accent-teal);
+  color: var(--accent-teal);
+}
+
+/* Android About Bottom Sheet (Option C — matches Tab Switcher & TOC sheets) */
+html.android-runtime .android-about-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background-color: var(--bg-backdrop);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+html.android-runtime .android-about-backdrop.is-open {
+  opacity: 1;
+}
+
+html.android-runtime .android-about-modal {
+  width: 100%;
+  height: auto;
+  max-height: calc(82vh - env(safe-area-inset-top, 0px));
+  max-height: calc(82dvh - env(safe-area-inset-top, 0px));
+  background-color: var(--bg-modal);
+  color: var(--text-body);
+  border-top: 1px solid var(--border-subtle);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-inline-start: env(safe-area-inset-left, 0px);
+  padding-inline-end: env(safe-area-inset-right, 0px);
+  box-sizing: border-box;
+  overflow: hidden;
+  transform: translateY(100%);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.android-runtime .android-about-modal.is-open {
+  transform: translateY(0);
+}
+
+html.android-runtime .android-about-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-about-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+html.android-runtime .android-about-title-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background-color: var(--accent-teal-soft);
+  color: var(--accent-teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-about-title-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+html.android-runtime .android-about-sheet-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+html.android-runtime .android-about-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+html.android-runtime .android-about-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+html.android-runtime .android-about-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+html.android-runtime .android-about-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-about-identity-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+html.android-runtime .android-about-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+html.android-runtime .android-about-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+html.android-runtime .android-about-lead {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+html.android-runtime .android-about-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+html.android-runtime .android-about-privacy {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+html.android-runtime .android-about-footer {
+  padding: 10px 14px 4px;
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+html.android-runtime .android-about-close-btn {
+  width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--accent-teal);
+  color: var(--btn-primary-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.android-runtime .android-about-backdrop,
+  html.android-runtime .android-about-modal {
+    transition: none;
+  }
+}
+
+html.android-runtime .top-bar-left {
+  gap: 4px;
+}
+
+html.android-runtime .app-brand-btn {
+  min-width: 40px;
+  min-height: 40px;
+  margin-right: 2px;
+}
+
+html.android-runtime .header-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+/* Hide non-functional desktop window controls on Android */
+html.android-runtime .window-controls-divider,
+html.android-runtime .window-controls {
+  display: none;
+}
+
+/* Keep 3-dot menu and recents submenu inside phone viewport and touch-friendly */
+html.android-runtime .header-dropdown-menu {
+  top: calc(100% + 4px);
+  right: 0;
+  left: auto;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 76px);
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.android-runtime .menu-item {
+  min-height: 44px;
+  height: auto;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+html.android-runtime .menu-shortcut {
+  display: none;
+}
+
+html.android-runtime .recents-submenu {
+  position: static;
+  top: auto;
+  right: auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 4px;
+  box-shadow: none;
+  background-color: var(--bg-control);
+  box-sizing: border-box;
+}
+
+html.android-runtime .submenu-item {
+  min-height: 44px;
+  padding: 8px 10px;
+}
+
+html.android-runtime .submenu-action-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+}
+
+html.android-runtime .submenu-list {
+  max-height: 220px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Fallback document container safe padding on Android */
+html.android-runtime .document-container {
+  padding: 68px max(16px, env(safe-area-inset-right, 0px)) calc(72px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+
+/* Safe-area-aware compact status bar on Android */
+html.android-runtime .status-bar,
+html.android-runtime .app-status-bar {
+  height: auto;
+  min-height: calc(28px + env(safe-area-inset-bottom, 0px));
+  padding-top: 4px;
+  padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  padding-inline-start: max(12px, env(safe-area-inset-left, 0px));
+  padding-inline-end: max(12px, env(safe-area-inset-right, 0px));
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+html.android-runtime .status-center {
+  display: none;
+}
+
+html.android-runtime .status-left {
+  direction: ltr;
+  text-align: start;
+}

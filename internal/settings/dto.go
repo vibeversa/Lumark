@@ -34,6 +34,7 @@ type SettingsDTO struct {
 	DefaultZoom         float64  `json:"defaultZoom"`
 	RestoreOpenTabs     bool     `json:"restoreOpenTabs"`
 	OpenTabs            []string `json:"openTabs,omitempty"`
+	LastActiveTab       string   `json:"lastActiveTab,omitempty"`
 	MaxRecentFiles      int      `json:"maxRecentFiles"`
 	ShowTableOfContents *bool    `json:"showToc,omitempty"`
 	TocPosition         string   `json:"tocPosition,omitempty"`

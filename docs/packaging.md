@@ -223,11 +223,11 @@ Verifies control metadata, binary location (`/usr/bin/lumark`), permissions, Fre
 ## Release Asset Naming Standard
 
 All release assets published to GitHub Releases strictly adhere to the following convention:
-`lumark_<version>_<os>_<arch>[_setup].<ext>` with lowercase base name, `<os>`, and `<arch>` using Go standard values:
+`lumark_<version>_<os>_<arch>.<ext>` with lowercase base name, `<os>`, and `<arch>` using Go standard values:
 
 | Target Platform | Package Format | Release Asset Name |
 | :--- | :--- | :--- |
-| **Windows x64** | NSIS Installer | `lumark_<version>_windows_amd64_setup.exe` |
+| **Windows x64** | NSIS Installer | `lumark_<version>_windows_amd64.exe` |
 | **macOS Universal** | Apple Disk Image | `lumark_<version>_macos_universal.dmg` |
 | **macOS Universal** | Zip Archive | `lumark_<version>_macos_universal.zip` |
 | **Linux x86_64** | FreeDesktop AppImage | `lumark_<version>_linux_amd64.AppImage` |

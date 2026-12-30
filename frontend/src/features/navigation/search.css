@@ -216,3 +216,70 @@ input[type="text"].search-bar-input {
     color: inherit !important;
   }
 }
+
+/* ==========================================================================
+   Android Runtime SearchBar Adaptations (Bottom-anchored above keyboard)
+   ========================================================================== */
+
+html.android-runtime .android-search-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 860;
+  padding: 6px max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+  background-color: var(--bg-modal);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-modal);
+  box-sizing: border-box;
+}
+
+html.android-runtime .search-bar-floating {
+  position: static;
+  transform: none;
+  height: auto;
+  min-height: 44px;
+  width: 100%;
+  max-width: 100%;
+  padding: 4px 6px;
+  gap: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-control);
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+html.android-runtime .search-bar-input-wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+html.android-runtime .search-bar-input,
+html.android-runtime input.search-bar-input,
+html.android-runtime input[type="text"].search-bar-input {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  min-height: 36px;
+}
+
+html.android-runtime .search-bar-controls {
+  flex-shrink: 0;
+  gap: 0;
+}
+
+html.android-runtime .search-bar-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+html.android-runtime .search-case-btn {
+  width: auto;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+}

@@ -13,6 +13,7 @@ export interface AppSettings {
   defaultZoom: number;
   restoreOpenTabs: boolean;
   openTabs?: string[];
+  lastActiveTab?: string;
   maxRecentFiles: number;
   showToc?: boolean;
   showTableOfContents?: boolean;

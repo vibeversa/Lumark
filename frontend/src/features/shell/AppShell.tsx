@@ -3,6 +3,9 @@ import { Window } from '@wailsio/runtime';
 import { TabStore, tabStore as defaultStore } from '../tabs/tabStore';
 import { useTabStore, useActiveTab, useTabActions } from '../tabs/useTabStore';
 import { TabBar } from '../tabs/TabBar';
+import { TabSwitcherSheet } from '../tabs/TabSwitcherSheet';
+import { AndroidAboutSheet } from './AndroidAboutSheet';
+import { AndroidHomeView } from './AndroidHomeView';
 import { EmptyState, RecentFileItem } from './EmptyState';
 import { DropZone } from './DropZone';
 import { TabItem } from '../tabs/types';
@@ -10,6 +13,8 @@ import { TabErrorBoundary } from '../errors';
 import { useTheme } from '../viewport/themeStore';
 import { Icon } from '../../components/Icon';
 import { AppLogo } from '../../components/AppLogo';
+import { isAndroidRuntime } from '../../utils/platform';
+import { registerBackHandler, setRootExitAllowedCheck } from '../../utils/androidBack';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import './shell.css';
 
@@ -92,14 +97,20 @@ export const AppShell: React.FC<AppShellProps> = ({
   const activeTab = useActiveTab(store);
   const actions = useTabActions(store);
   const { theme, resolvedTheme, toggleTheme } = useTheme();
-  const [, setIsFocusMode] = useState(false);
+  const isAndroid = isAndroidRuntime();
+  const [isFocusMode, setIsFocusMode] = useState(false);
+  const [showFocusHint, setShowFocusHint] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isRecentsSubmenuOpen, setIsRecentsSubmenuOpen] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isTabSwitcherOpen, setIsTabSwitcherOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const isMenuOpenRef = useRef(isMenuOpen);
   isMenuOpenRef.current = isMenuOpen;
   const isRecentsSubmenuOpenRef = useRef(isRecentsSubmenuOpen);
   isRecentsSubmenuOpenRef.current = isRecentsSubmenuOpen;
+  const focusHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleNavigateHome = () => {
     if (onNavigateHome) {
@@ -118,11 +129,31 @@ export const AppShell: React.FC<AppShellProps> = ({
   useEffect(() => {
     const handleFocusChange = (e: Event) => {
       const custom = e as CustomEvent<boolean>;
-      setIsFocusMode(custom.detail ?? document.body.classList.contains('focus-mode'));
+      const active = custom.detail ?? document.body.classList.contains('focus-mode');
+      setIsFocusMode(active);
+      if (isAndroid) {
+        if (focusHintTimerRef.current) {
+          clearTimeout(focusHintTimerRef.current);
+          focusHintTimerRef.current = null;
+        }
+        if (active) {
+          setShowFocusHint(true);
+          focusHintTimerRef.current = setTimeout(() => {
+            setShowFocusHint(false);
+          }, 2500);
+        } else {
+          setShowFocusHint(false);
+        }
+      }
     };
     window.addEventListener('focus-mode-change', handleFocusChange);
-    return () => window.removeEventListener('focus-mode-change', handleFocusChange);
-  }, []);
+    return () => {
+      window.removeEventListener('focus-mode-change', handleFocusChange);
+      if (focusHintTimerRef.current) {
+        clearTimeout(focusHintTimerRef.current);
+      }
+    };
+  }, [isAndroid]);
 
   // Close 3-dot dropdown menu on outside click or Escape
   useEffect(() => {
@@ -149,6 +180,81 @@ export const AppShell: React.FC<AppShellProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isMenuOpen]);
+
+  // Android Back handlers: About > Tab Switcher > Drawer > Focus Mode > Navigate Home (keeping tabs & state)
+  useEffect(() => {
+    if (!isAndroid || !isAboutOpen) return;
+    return registerBackHandler(() => {
+      setIsAboutOpen(false);
+      return true;
+    }, 210);
+  }, [isAndroid, isAboutOpen]);
+
+  useEffect(() => {
+    if (!isAndroid || !isTabSwitcherOpen) return;
+    return registerBackHandler(() => {
+      setIsTabSwitcherOpen(false);
+      return true;
+    }, 180);
+  }, [isAndroid, isTabSwitcherOpen]);
+
+  useEffect(() => {
+    if (!isAndroid || !isDrawerOpen) return;
+    return registerBackHandler(() => {
+      setIsDrawerOpen(false);
+      return true;
+    }, 170);
+  }, [isAndroid, isDrawerOpen]);
+
+  useEffect(() => {
+    if (!isAndroid || !isFocusMode) return;
+    return registerBackHandler(() => {
+      exitFocusMode();
+      return true;
+    }, 150);
+  }, [isAndroid, isFocusMode]);
+
+  useEffect(() => {
+    if (!isAndroid) return;
+    return registerBackHandler(() => {
+      if (state.activeTabId !== null) {
+        handleNavigateHome();
+        return true;
+      }
+      return false;
+    }, 10);
+  }, [isAndroid, state.activeTabId, onNavigateHome]);
+
+  // Only allow native Android root Back exit when on Home with no overlays active.
+  useEffect(() => {
+    if (!isAndroid) return;
+    setRootExitAllowedCheck(() => {
+      const isFocus =
+        typeof document !== 'undefined' && document.body.classList.contains('focus-mode');
+      return (
+        state.activeTabId === null &&
+        !isAboutOpen &&
+        !isTabSwitcherOpen &&
+        !isDrawerOpen &&
+        !isFocus
+      );
+    });
+    return () => setRootExitAllowedCheck(null);
+  }, [isAndroid, state.activeTabId, isAboutOpen, isTabSwitcherOpen, isDrawerOpen]);
+
+  const openDrawerExclusive = () => {
+    setIsTabSwitcherOpen(false);
+    setIsAboutOpen(false);
+    setIsDrawerOpen(true);
+    window.dispatchEvent(new CustomEvent('lumark:close-doc-overlays'));
+  };
+
+  const openTabSwitcherExclusive = () => {
+    setIsDrawerOpen(false);
+    setIsAboutOpen(false);
+    setIsTabSwitcherOpen(true);
+    window.dispatchEvent(new CustomEvent('lumark:close-doc-overlays'));
+  };
 
   // Global shortcuts using robust useKeyboardShortcuts hook
   useKeyboardShortcuts([
@@ -297,7 +403,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <DropZone
       onFilesDropped={(files) => onFileDrop?.(files)}
-      className={`app-shell-root app-window ${className}`.trim()}
+      className={`app-shell-root app-window ${activeTab ? 'is-reading' : 'is-home'} ${className}`.trim()}
       testId="app-shell-root"
     >
       {/* Floating Exit Button for Focus Mode */}
@@ -305,18 +411,225 @@ export const AppShell: React.FC<AppShellProps> = ({
         type="button"
         className="focus-exit-btn"
         id="exitFocusBtn"
-        title="Exit Focus Mode (Esc)"
+        title={isAndroid ? 'Exit Full Screen' : 'Exit Focus Mode (Esc)'}
         onClick={exitFocusMode}
         aria-label="Exit Focus Mode"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
         </svg>
-        <span>Exit Focus</span>
-        <kbd>Esc</kbd>
+        <span>{isAndroid ? 'Exit' : 'Exit Focus'}</span>
+        {!isAndroid && <kbd>Esc</kbd>}
       </button>
 
+      {isAndroid && showFocusHint && (
+        <div className="android-focus-hint" role="status" aria-live="polite" data-testid="android-focus-hint">
+          Press Back or tap Exit to leave full screen
+        </div>
+      )}
+
       {/* Top Bar Header */}
+      {isAndroid ? (
+        <>
+          <header className="top-bar app-header app-chrome android-header android-compact-bar" role="banner">
+            <div className="android-header-row-main">
+              <button
+                type="button"
+                className="ghost-btn header-btn header-icon-btn android-menu-btn"
+                onClick={openDrawerExclusive}
+                aria-label="Open navigation menu"
+                aria-expanded={isDrawerOpen}
+                aria-controls="android-nav-drawer"
+                data-testid="android-menu-btn"
+              >
+                <Icon name="menu" size={20} strokeWidth={2} />
+              </button>
+
+              {activeTab ? (
+                <button
+                  type="button"
+                  className="android-header-title-btn is-reading"
+                  onClick={() => window.dispatchEvent(new CustomEvent('lumark:toggle-toolbar'))}
+                  aria-label={`Document: ${activeTab.filename || activeTab.displayTitle}. Tap for reading tools.`}
+                  data-testid="app-brand-btn"
+                >
+                  <span className="android-header-title" dir="auto">
+                    {activeTab.filename || activeTab.displayTitle}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="android-header-title-btn is-home"
+                  onClick={handleNavigateHome}
+                  aria-label="Lumark Home"
+                  data-testid="app-brand-btn"
+                >
+                  <span className="brand-badge android-brand-badge" aria-hidden="true">
+                    <AppLogo size={16} />
+                  </span>
+                  <span className="android-header-title">Lumark</span>
+                </button>
+              )}
+
+              <div className="android-header-actions">
+                <button
+                  type="button"
+                  className="ghost-btn header-btn header-icon-btn android-tab-count-btn"
+                  onClick={openTabSwitcherExclusive}
+                  aria-label={`Open documents (${state.tabs.length})`}
+                  aria-haspopup="dialog"
+                  aria-expanded={isTabSwitcherOpen}
+                  data-testid="android-tab-switcher-btn"
+                >
+                  <span className="android-tab-count-badge" data-testid="android-tab-count-badge">
+                    {state.tabs.length}
+                  </span>
+                </button>
+
+                {activeTab && (
+                  <button
+                    type="button"
+                    className="ghost-btn header-btn header-icon-btn"
+                    onClick={() => window.dispatchEvent(new CustomEvent('lumark:toggle-search'))}
+                    aria-label="Search in document"
+                    data-testid="android-search-btn"
+                  >
+                    <Icon name="search" size={18} strokeWidth={2} />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="ghost-btn header-btn header-icon-btn theme-toggle-btn"
+                  id="topThemeBtn"
+                  onClick={toggleTheme}
+                  aria-label={`Theme: ${theme === 'system' ? `Auto (${resolvedTheme === 'dark' ? 'Dark' : 'Light'})` : resolvedTheme === 'dark' ? 'Dark' : 'Light'}. Tap to toggle.`}
+                  data-testid="top-theme-toggle"
+                  data-theme-mode={theme}
+                  data-resolved-theme={resolvedTheme}
+                >
+                  <Icon name={resolvedTheme === 'dark' ? 'moon' : 'sun'} size={18} />
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <TabSwitcherSheet
+            isOpen={isTabSwitcherOpen}
+            tabs={state.tabs}
+            activeTabId={state.activeTabId}
+            onSelectTab={actions.switchTab}
+            onCloseTab={actions.closeTab}
+            onCloseAllTabs={actions.closeAllTabs}
+            onOpenFile={onOpenFile}
+            onClose={() => setIsTabSwitcherOpen(false)}
+          />
+
+          {isDrawerOpen && (
+            <div
+              className="android-drawer-backdrop"
+              onClick={() => setIsDrawerOpen(false)}
+              role="presentation"
+              data-testid="android-drawer-backdrop"
+            >
+              <aside
+                id="android-nav-drawer"
+                className="android-drawer"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Navigation menu"
+                onClick={(e) => e.stopPropagation()}
+                data-testid="android-nav-drawer"
+              >
+                <div className="android-drawer-header">
+                  <div className="android-drawer-brand">
+                    <span className="brand-badge android-brand-badge" aria-hidden="true">
+                      <AppLogo size={16} />
+                    </span>
+                    <span className="android-drawer-title">Lumark</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost-btn header-icon-btn android-drawer-close"
+                    onClick={() => setIsDrawerOpen(false)}
+                    aria-label="Close navigation menu"
+                    data-testid="android-drawer-close"
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+
+                <nav className="android-drawer-nav" aria-label="Main navigation">
+                  <button
+                    type="button"
+                    className={`android-drawer-item ${!activeTab ? 'active' : ''}`}
+                    onClick={() => {
+                      setIsDrawerOpen(false);
+                      handleNavigateHome();
+                    }}
+                    data-testid="drawer-item-home"
+                  >
+                    <Icon name="home" size={18} />
+                    <span>Home</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="android-drawer-item"
+                    onClick={() => {
+                      setIsDrawerOpen(false);
+                      onOpenSettings?.();
+                    }}
+                    data-testid="drawer-item-settings"
+                  >
+                    <Icon name="settings" size={18} />
+                    <span>Settings</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="android-drawer-item"
+                    onClick={() => {
+                      setIsDrawerOpen(false);
+                      setIsAboutOpen(true);
+                    }}
+                    data-testid="drawer-item-about"
+                  >
+                    <Icon name="info" size={18} />
+                    <span>About</span>
+                  </button>
+                </nav>
+
+                <div className="android-drawer-action-footer">
+                  <button
+                    type="button"
+                    className="android-drawer-open-btn"
+                    onClick={() => {
+                      setIsDrawerOpen(false);
+                      onOpenFile?.();
+                    }}
+                    aria-label="Open File"
+                    data-testid="drawer-item-open-file"
+                  >
+                    <Icon name="folder-open" size={18} strokeWidth={2} />
+                    <span>Open File</span>
+                  </button>
+                </div>
+
+                <div className="android-drawer-footer">
+                  <span>Version 0.1.0</span>
+                </div>
+              </aside>
+            </div>
+          )}
+
+          <AndroidAboutSheet
+            isOpen={isAboutOpen}
+            onClose={() => setIsAboutOpen(false)}
+          />
+        </>
+      ) : (
       <header className="top-bar app-header app-chrome" role="banner">
         <div className="top-bar-left">
           <button
@@ -439,8 +752,16 @@ export const AppShell: React.FC<AppShellProps> = ({
 
                 <div
                   className="menu-item-wrapper"
-                  onMouseEnter={() => setIsRecentsSubmenuOpen(true)}
-                  onMouseLeave={() => setIsRecentsSubmenuOpen(false)}
+                  onMouseEnter={() => {
+                    if (!isAndroidRuntime()) {
+                      setIsRecentsSubmenuOpen(true);
+                    }
+                  }}
+                  onMouseLeave={() => {
+                    if (!isAndroidRuntime()) {
+                      setIsRecentsSubmenuOpen(false);
+                    }
+                  }}
                 >
                   <button
                     type="button"
@@ -579,18 +900,29 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </div>
       </header>
+      )}
 
       {/* Main Viewport Container */}
       <main className="app-viewport main-stage" role="main">
         {!hasTabs || !activeTab ? (
-          <EmptyState
-            onOpenFile={onOpenFile}
-            onFileDrop={onFileDrop}
-            onSelectRecentFile={onSelectRecentFile}
-            onRemoveRecentFile={onRemoveRecentFile}
-            onClearRecentFiles={onClearRecentFiles}
-            recentFiles={recentFiles}
-          />
+          isAndroid ? (
+            <AndroidHomeView
+              onOpenFile={onOpenFile}
+              onSelectRecentFile={onSelectRecentFile}
+              onRemoveRecentFile={onRemoveRecentFile}
+              onClearRecentFiles={onClearRecentFiles}
+              recentFiles={recentFiles}
+            />
+          ) : (
+            <EmptyState
+              onOpenFile={onOpenFile}
+              onFileDrop={onFileDrop}
+              onSelectRecentFile={onSelectRecentFile}
+              onRemoveRecentFile={onRemoveRecentFile}
+              onClearRecentFiles={onClearRecentFiles}
+              recentFiles={recentFiles}
+            />
+          )
         ) : (
           <TabErrorBoundary
             tabId={activeTab.id}
@@ -602,16 +934,24 @@ export const AppShell: React.FC<AppShellProps> = ({
         )}
       </main>
 
-      {/* Status Bar */}
-      <footer className="status-bar app-status-bar app-chrome" role="status">
-        <div className="status-left">
-          <span>{activeTab ? activeTab.filePath : 'Ready'}</span>
-        </div>
-        <div className="status-center" />
-        <div className="status-right">
-          {readingTime && <span className="status-reading-time">{readingTime}</span>}
-        </div>
-      </footer>
+      {/* Status Bar (hidden on Android Home and while reading to maximize viewport space) */}
+      {!isAndroid && (
+        <footer className="status-bar app-status-bar app-chrome" role="status">
+          <div className="status-left">
+            <span>
+              {activeTab
+                ? isAndroid
+                  ? activeTab.filename || activeTab.displayTitle
+                  : activeTab.filePath
+                : 'Ready'}
+            </span>
+          </div>
+          <div className="status-center" />
+          <div className="status-right">
+            {readingTime && <span className="status-reading-time">{readingTime}</span>}
+          </div>
+        </footer>
+      )}
     </DropZone>
   );
 };

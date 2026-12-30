@@ -5,6 +5,8 @@
         <item name="colorPrimary">@color/wails_blue</item>
         <item name="colorPrimaryVariant">@color/wails_blue_dark</item>
         <item name="colorOnPrimary">@android:color/white</item>
+        <!-- Disable Android 10+ / OEM Force Dark so Lumark's explicit theme wins -->
+        <item name="android:forceDarkAllowed">false</item>
         <!-- Status bar color. -->
         <item name="android:statusBarColor">@color/wails_background</item>
         <item name="android:navigationBarColor">@color/wails_background</item>

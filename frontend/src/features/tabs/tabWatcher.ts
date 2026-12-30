@@ -1,5 +1,8 @@
 import { TabStore } from './tabStore';
 import { Call } from '@wailsio/runtime';
+import { isAndroidRuntime } from '../../utils/platform';
+
+export { isAndroidRuntime };
 
 export interface WatcherAdapter {
   watchFile: (filePath: string) => Promise<void>;
@@ -33,7 +36,16 @@ export class InMemoryWatcherAdapter implements WatcherAdapter {
  * Wails v3 backend RPC watcher adapter.
  */
 export class WailsWatcherAdapter implements WatcherAdapter {
+  private readonly disabled: boolean;
+
+  constructor(disabled: boolean = isAndroidRuntime()) {
+    this.disabled = disabled;
+  }
+
   async watchFile(filePath: string): Promise<void> {
+    if (this.disabled || isAndroidRuntime()) {
+      return;
+    }
     try {
       await Call.ByName('markdown-viewer/internal/watcher.Service.WatchFile', filePath);
     } catch (err) {
@@ -42,6 +54,9 @@ export class WailsWatcherAdapter implements WatcherAdapter {
   }
 
   async unwatchFile(filePath: string): Promise<void> {
+    if (this.disabled || isAndroidRuntime()) {
+      return;
+    }
     try {
       await Call.ByName('markdown-viewer/internal/watcher.Service.UnwatchFile', filePath);
     } catch (err) {
