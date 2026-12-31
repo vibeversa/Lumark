@@ -661,13 +661,15 @@ html.android-runtime .modal-footer {
   background-color: var(--bg-chrome);
 }
 
-html.android-runtime .settings-back-btn,
-html.android-runtime .settings-save-btn {
-  flex: 1 1 0;
+html.android-runtime .settings-android-done-btn {
+  width: 100%;
   min-height: 44px;
   height: 44px;
   padding: 0 20px;
   border-radius: 10px;
+  border: none;
+  background-color: var(--accent-teal);
+  color: var(--btn-primary-text);
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 600;
@@ -675,27 +677,11 @@ html.android-runtime .settings-save-btn {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  box-shadow: var(--shadow-button);
   box-sizing: border-box;
 }
 
-html.android-runtime .settings-back-btn {
-  background-color: var(--bg-control);
-  color: var(--text-primary);
-  border: 1px solid var(--border-strong);
-}
-
-html.android-runtime .settings-back-btn:active {
-  background-color: var(--bg-chrome-hover);
-}
-
-html.android-runtime .settings-save-btn {
-  border: none;
-  background-color: var(--accent-teal);
-  color: var(--btn-primary-text);
-  box-shadow: var(--shadow-button);
-}
-
-html.android-runtime .settings-save-btn:active {
+html.android-runtime .settings-android-done-btn:active {
   background-color: var(--accent-teal-hover);
 }
 

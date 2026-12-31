@@ -611,6 +611,11 @@ html.android-runtime .tab-switcher-empty {
   font-size: 14px;
 }
 
+html.android-runtime .tab-switcher-list.is-reordering {
+  touch-action: none;
+  overflow-y: hidden;
+}
+
 html.android-runtime .tab-switcher-row {
   display: flex;
   align-items: center;
@@ -618,6 +623,37 @@ html.android-runtime .tab-switcher-row {
   border-radius: 10px;
   border: 1px solid transparent;
   background-color: transparent;
+  position: relative;
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease;
+}
+
+html.android-runtime .tab-switcher-row.is-dragging {
+  opacity: 0.92;
+  transform: scale(1.02);
+  background-color: var(--bg-modal);
+  border-color: var(--accent-teal);
+  box-shadow: var(--shadow-dropdown);
+  z-index: 2;
+}
+
+html.android-runtime .tab-switcher-row.is-drop-before::before,
+html.android-runtime .tab-switcher-row.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 999px;
+  background-color: var(--accent-teal);
+  pointer-events: none;
+}
+
+html.android-runtime .tab-switcher-row.is-drop-before::before {
+  top: -3px;
+}
+
+html.android-runtime .tab-switcher-row.is-drop-after::after {
+  bottom: -3px;
 }
 
 html.android-runtime .tab-switcher-row.is-active {

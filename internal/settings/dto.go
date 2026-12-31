@@ -21,7 +21,7 @@ const (
 
 	// Default numeric values
 	DefaultZoom      = 1.0
-	DefaultMaxRecent = 10
+	DefaultMaxRecent = 50
 )
 
 // SettingsDTO defines the versioned configuration schema for user preferences.

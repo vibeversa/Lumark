@@ -211,7 +211,7 @@ describe('SettingsModal Component', () => {
         defaultDirection: 'rtl',
         defaultZoom: 1.5,
         restoreOpenTabs: false,
-        maxRecentFiles: 50,
+        maxRecentFiles: 25,
       });
     });
 
@@ -228,7 +228,7 @@ describe('SettingsModal Component', () => {
       expect(current.defaultDirection).toBe('auto');
       expect(current.defaultZoom).toBe(1.0);
       expect(current.restoreOpenTabs).toBe(true);
-      expect(current.maxRecentFiles).toBe(10);
+      expect(current.maxRecentFiles).toBe(50);
       expect(themeStore.getPreference()).toBe('system');
       expect(zoomController.getZoom()).toBe(100);
     });
@@ -312,28 +312,27 @@ describe('SettingsModal Android Full-Screen Page (P3.1.5 / P3.1.6)', () => {
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 
-  it('renders Back and Save in the footer, persists settings on Save, and closes cleanly on Back', async () => {
+  it('renders a single Done action in the Android footer and closes without artificial saveSettings (P3.2)', async () => {
     const handleClose = vi.fn();
     render(<SettingsModal isOpen={true} onClose={handleClose} store={store} />);
 
-    expect(screen.queryByTestId('settings-done-btn')).toBeNull();
-    const backBtn = screen.getByTestId('settings-back-btn');
-    const saveBtn = screen.getByTestId('settings-save-btn');
-    expect(backBtn).toHaveTextContent('Back');
-    expect(saveBtn).toHaveTextContent('Save');
+    expect(screen.queryByTestId('settings-back-btn')).toBeNull();
+    expect(screen.queryByTestId('settings-save-btn')).toBeNull();
+    const doneBtn = screen.getByTestId('settings-done-btn');
+    expect(doneBtn).toHaveTextContent('Done');
 
-    // Back closes without calling saveSettings directly
+    // Changes are persisted immediately as the user toggles them
     saveSpy.mockClear();
-    fireEvent.click(backBtn);
-    expect(handleClose).toHaveBeenCalledTimes(1);
-    expect(saveSpy).not.toHaveBeenCalled();
-
-    // Save persists settings before closing
-    fireEvent.click(saveBtn);
+    fireEvent.click(screen.getByTestId('settings-restore-tabs-checkbox'));
     await waitFor(() => {
       expect(saveSpy).toHaveBeenCalledTimes(1);
-      expect(handleClose).toHaveBeenCalledTimes(2);
     });
+
+    // Pressing Done closes cleanly without triggering an extra artificial save
+    saveSpy.mockClear();
+    fireEvent.click(doneBtn);
+    expect(handleClose).toHaveBeenCalledTimes(1);
+    expect(saveSpy).not.toHaveBeenCalled();
   });
 
   it('places Reset in a separate destructive card below settings controls with confirmation preserved', async () => {

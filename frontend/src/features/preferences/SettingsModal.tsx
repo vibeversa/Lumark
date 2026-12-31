@@ -79,11 +79,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setShowResetConfirm(false);
   };
 
-  const handleSave = async () => {
-    await updateSettings({});
-    onClose();
-  };
-
   const renderResetControl = () =>
     !showResetConfirm ? (
       <button
@@ -462,24 +457,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Footer */}
         <footer className="settings-modal-footer modal-footer">
           {isAndroid ? (
-            <>
-              <button
-                type="button"
-                className="settings-back-btn"
-                onClick={onClose}
-                data-testid="settings-back-btn"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                className="btn-primary settings-save-btn"
-                onClick={handleSave}
-                data-testid="settings-save-btn"
-              >
-                Save
-              </button>
-            </>
+            <button
+              type="button"
+              className="btn-primary settings-done-btn settings-android-done-btn"
+              onClick={onClose}
+              data-testid="settings-done-btn"
+            >
+              Done
+            </button>
           ) : (
             <>
               <div className="modal-footer-left">{renderResetControl()}</div>

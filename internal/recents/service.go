@@ -124,7 +124,7 @@ func (s *Service) GetRecentFiles() []RecentFileDTO {
 // In accordance with FR-OPEN-006:
 // 1. Reopening an existing file moves it to index 0 rather than creating duplicates.
 // 2. Its timestamp is updated to the current UTC ISO timestamp.
-// 3. The list is bounded to maxRecent (default 20), dropping the oldest entry.
+// 3. The list is bounded to maxRecent (default 50), dropping the oldest entry.
 // 4. File existence is verified and stored.
 func (s *Service) AddRecentFile(path string) (RecentFileDTO, error) {
 	absPath, err := NormalizePath(path)

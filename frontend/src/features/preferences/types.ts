@@ -28,7 +28,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultZoom: 1.0,
   restoreOpenTabs: true,
   openTabs: [],
-  maxRecentFiles: 10,
+  maxRecentFiles: 50,
   showToc: true,
   showTableOfContents: true,
   tocPosition: 'auto',

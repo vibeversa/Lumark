@@ -325,13 +325,13 @@ func TestRecentFilesCorruptionRecovery(t *testing.T) {
 func TestRecentFilesCustomBounds(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// <= 0 fallback to DefaultMaxRecent (10)
+	// <= 0 fallback to DefaultMaxRecent (50)
 	svcDefault, err := NewServiceWithPath(filepath.Join(tempDir, "default.json"), 0)
 	if err != nil {
 		t.Fatalf("Failed to create default svc: %v", err)
 	}
-	if svcDefault.maxRecent != 10 {
-		t.Errorf("Expected maxRecent 10, got %d", svcDefault.maxRecent)
+	if svcDefault.maxRecent != 50 {
+		t.Errorf("Expected maxRecent 50, got %d", svcDefault.maxRecent)
 	}
 
 	// Custom bound of 5

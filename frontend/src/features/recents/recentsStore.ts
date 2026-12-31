@@ -8,11 +8,13 @@ export interface RecentsBackendAdapter {
   clearRecentFiles: () => Promise<void>;
 }
 
+export const DEFAULT_MAX_RECENT_FILES = 50;
+
 export class InMemoryRecentsAdapter implements RecentsBackendAdapter {
   private items: RecentFileItem[] = [];
   private maxItems: number;
 
-  constructor(initial: RecentFileItem[] = [], maxItems: number = 20) {
+  constructor(initial: RecentFileItem[] = [], maxItems: number = DEFAULT_MAX_RECENT_FILES) {
     this.items = [...initial];
     this.maxItems = maxItems;
   }
@@ -125,7 +127,7 @@ export class RecentsStore {
       const filtered = this.items.filter(
         (it) => it.filePath.toLowerCase() !== filePath.toLowerCase()
       );
-      this.items = [fallback, ...filtered].slice(0, 20);
+      this.items = [fallback, ...filtered].slice(0, DEFAULT_MAX_RECENT_FILES);
       this.notify();
       return fallback;
     }

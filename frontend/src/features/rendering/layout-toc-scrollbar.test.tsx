@@ -145,6 +145,38 @@ Architecture details.
     expect(counter).toHaveTextContent('02 / 03');
   });
 
+  it('renders the TOC counter inside the persistent Android sheet header (not inside scrollable list) (P3.2)', () => {
+    document.documentElement.classList.add('android-runtime');
+    (window as unknown as { _wails?: { environment?: { OS?: string } } })._wails = {
+      environment: { OS: 'android' },
+    };
+
+    try {
+      render(
+        <MarkdownViewer
+          document={{
+            filename: 'doc.md',
+            filePath: '/path/to/doc.md',
+            content: sampleMarkdown,
+          }}
+          showToc={true}
+        />
+      );
+
+      const sheetHeader = document.querySelector('.toc-sheet-header');
+      const sheetCounter = screen.getByTestId('toc-sheet-counter');
+      expect(sheetHeader).not.toBeNull();
+      expect(sheetHeader).toContainElement(sheetCounter);
+      expect(sheetCounter).toHaveTextContent('01 / 03');
+
+      // Duplicate counter must NOT be rendered inside the scrollable TOC sidebar
+      expect(screen.queryByTestId('toc-counter')).toBeNull();
+    } finally {
+      document.documentElement.classList.remove('android-runtime');
+      delete (window as unknown as { _wails?: unknown })._wails;
+    }
+  });
+
   it('floating toolbar omits breadcrumbs and print button, and keeps zoom, search, outline, and focus mode', () => {
     render(
       <MarkdownViewer

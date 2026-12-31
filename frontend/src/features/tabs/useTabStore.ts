@@ -41,6 +41,7 @@ export function useTabActions(store: TabStore = defaultStore) {
       focusExistingTab: store.focusExistingTab,
       setTabStatus: store.setTabStatus,
       updateTabContent: store.updateTabContent,
+      reorderTab: store.reorderTab,
       closeAllTabs: store.closeAllTabs,
       closeOtherTabs: store.closeOtherTabs,
       getActiveTab: store.getActiveTab,

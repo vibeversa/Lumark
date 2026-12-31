@@ -36,8 +36,8 @@ func TestSettingsPersistence(t *testing.T) {
 	if !initial.RestoreOpenTabs {
 		t.Errorf("Expected default restoreOpenTabs true, got %t", initial.RestoreOpenTabs)
 	}
-	if initial.MaxRecentFiles != 10 {
-		t.Errorf("Expected default maxRecentFiles 10, got %d", initial.MaxRecentFiles)
+	if initial.MaxRecentFiles != 50 {
+		t.Errorf("Expected default maxRecentFiles 50, got %d", initial.MaxRecentFiles)
 	}
 	if initial.TocPosition != "left" {
 		t.Errorf("Expected default tocPosition left, got %s", initial.TocPosition)
@@ -311,8 +311,8 @@ func TestSettingsReset(t *testing.T) {
 	if !defaults.RestoreOpenTabs {
 		t.Errorf("Expected reset restoreOpenTabs to be true, got %t", defaults.RestoreOpenTabs)
 	}
-	if defaults.MaxRecentFiles != 10 {
-		t.Errorf("Expected reset maxRecentFiles to be 10, got %d", defaults.MaxRecentFiles)
+	if defaults.MaxRecentFiles != 50 {
+		t.Errorf("Expected reset maxRecentFiles to be 50, got %d", defaults.MaxRecentFiles)
 	}
 	if defaults.TocPosition != "left" {
 		t.Errorf("Expected reset tocPosition to be left, got %s", defaults.TocPosition)
@@ -355,7 +355,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeSystem,
 				DefaultDirection: DirectionAuto,
 				DefaultZoom:      1.0,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 			},
 		},
 		{
@@ -370,7 +370,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeDark,
 				DefaultDirection: DirectionLTR,
 				DefaultZoom:      1.5,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 			},
 		},
 		{
@@ -383,7 +383,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeSystem,
 				DefaultDirection: DirectionAuto,
 				DefaultZoom:      1.0,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 			},
 		},
 		{
@@ -396,7 +396,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeSystem,
 				DefaultDirection: DirectionAuto,
 				DefaultZoom:      1.0,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 			},
 		},
 		{
@@ -409,7 +409,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeSystem,
 				DefaultDirection: DirectionAuto,
 				DefaultZoom:      1.0,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 				TocPosition:      "left",
 			},
 		},
@@ -423,7 +423,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeSystem,
 				DefaultDirection: DirectionAuto,
 				DefaultZoom:      1.0,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 				TocPosition:      "right",
 			},
 		},
@@ -437,7 +437,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeSystem,
 				DefaultDirection: DirectionAuto,
 				DefaultZoom:      1.0,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 				ReadingWidth:     ReadingWidthMedium,
 			},
 		},
@@ -451,7 +451,7 @@ func TestSettingsNormalization(t *testing.T) {
 				Theme:            ThemeSystem,
 				DefaultDirection: DirectionAuto,
 				DefaultZoom:      1.0,
-				MaxRecentFiles:   10,
+				MaxRecentFiles:   50,
 				ReadingWidth:     ReadingWidthWide,
 			},
 		},

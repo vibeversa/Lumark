@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { TabSwitcherSheet } from './TabSwitcherSheet';
 import { TabItem } from './types';
 import {
@@ -183,5 +183,81 @@ describe('tabViewState preservation', () => {
 
     store.closeAllTabs();
     expect(getTabViewState(tabB.id)).toBeUndefined();
+  });
+});
+
+describe('TabSwitcherSheet reordering (P3.2)', () => {
+  it('supports Alt+ArrowUp/Down keyboard reordering without activating or closing tabs', () => {
+    const onReorderTab = vi.fn();
+    const onSelectTab = vi.fn();
+    const onCloseTab = vi.fn();
+    render(
+      <TabSwitcherSheet
+        isOpen={true}
+        tabs={makeTabs()}
+        activeTabId="tab-1"
+        onSelectTab={onSelectTab}
+        onCloseTab={onCloseTab}
+        onCloseAllTabs={vi.fn()}
+        onReorderTab={onReorderTab}
+        onClose={vi.fn()}
+      />
+    );
+
+    const row1 = screen.getByTestId('tab-switcher-select-tab-1');
+    const row2 = screen.getByTestId('tab-switcher-select-tab-2');
+
+    fireEvent.keyDown(row1, { key: 'ArrowDown', altKey: true });
+    expect(onReorderTab).toHaveBeenCalledWith(0, 1);
+
+    fireEvent.keyDown(row2, { key: 'ArrowUp', altKey: true });
+    expect(onReorderTab).toHaveBeenCalledWith(1, 0);
+
+    expect(onSelectTab).not.toHaveBeenCalled();
+    expect(onCloseTab).not.toHaveBeenCalled();
+  });
+
+  it('initiates drag on long-press without triggering click activation, and cancels on scroll', async () => {
+    vi.useFakeTimers();
+    const onReorderTab = vi.fn();
+    const onSelectTab = vi.fn();
+    render(
+      <TabSwitcherSheet
+        isOpen={true}
+        tabs={makeTabs()}
+        activeTabId="tab-1"
+        onSelectTab={onSelectTab}
+        onCloseTab={vi.fn()}
+        onCloseAllTabs={vi.fn()}
+        onReorderTab={onReorderTab}
+        onClose={vi.fn()}
+      />
+    );
+
+    const btn1 = screen.getByTestId('tab-switcher-select-tab-1');
+    const row1 = screen.getByTestId('tab-switcher-row-tab-1');
+
+    // Ordinary vertical scroll movement cancels pending long-press drag
+    fireEvent.touchStart(btn1, { touches: [{ clientX: 50, clientY: 100 }] });
+    fireEvent.touchMove(btn1, { touches: [{ clientX: 50, clientY: 130 }] });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(row1.getAttribute('data-dragging')).toBe('false');
+    fireEvent.touchEnd(btn1);
+
+    // Intentional long press enters dragging mode and suppresses click selection
+    fireEvent.touchStart(btn1, { touches: [{ clientX: 50, clientY: 100 }] });
+    act(() => {
+      vi.advanceTimersByTime(360);
+    });
+    expect(row1.getAttribute('data-dragging')).toBe('true');
+
+    fireEvent.touchEnd(btn1);
+    fireEvent.click(btn1);
+    expect(onSelectTab).not.toHaveBeenCalled();
+    expect(row1.getAttribute('data-dragging')).toBe('false');
+
+    vi.useRealTimers();
   });
 });

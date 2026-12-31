@@ -257,6 +257,37 @@ export class TabStore {
   };
 
   /**
+   * Reorders a tab from `fromIndex` to `toIndex`.
+   * Preserves the currently active tab identity and triggers subscribers for persistence.
+   */
+  public reorderTab = (fromIndex: number, toIndex: number): boolean => {
+    const len = this.state.tabs.length;
+    if (
+      len < 2 ||
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
+      fromIndex < 0 ||
+      fromIndex >= len ||
+      toIndex < 0 ||
+      toIndex >= len ||
+      fromIndex === toIndex
+    ) {
+      return false;
+    }
+
+    const nextTabs = [...this.state.tabs];
+    const [moved] = nextTabs.splice(fromIndex, 1);
+    nextTabs.splice(toIndex, 0, moved);
+
+    this.state = {
+      ...this.state,
+      tabs: nextTabs,
+    };
+    this.notify();
+    return true;
+  };
+
+  /**
    * Closes all tabs except the specified tab.
    * If the kept tab was not active, it becomes active.
    */

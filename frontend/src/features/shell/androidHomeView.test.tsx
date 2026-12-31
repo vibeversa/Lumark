@@ -324,4 +324,66 @@ describe('AndroidHomeView (P3.1.4)', () => {
     const css = fs.readFileSync(path.resolve(__dirname, 'shell.css'), 'utf-8');
     expect(css).toMatch(/html\.android-runtime,\s*html\.android-runtime\s*\*\s*\{\s*-webkit-tap-highlight-color:\s*transparent;\s*\}/);
   });
+
+  it('removes redundant top-bar Lumark identity on Home while keeping Search accessible (P3.2)', () => {
+    render(<AppShell store={store} recentFiles={[]} />);
+
+    // Single authoritative Lumark brand heading lives inside AndroidHomeView
+    expect(screen.getByTestId('android-home-brand')).toBeInTheDocument();
+    expect(screen.queryByTestId('app-brand-btn')).toBeNull();
+
+    // Search action stays visible on Home
+    const searchBtn = screen.getByTestId('android-search-btn');
+    expect(searchBtn).toBeInTheDocument();
+    expect(searchBtn).toHaveAttribute('aria-label', 'Search recent files');
+  });
+
+  it('filters Recent Files case-insensitively on Home, shows empty state, and restores list on clear (P3.2)', () => {
+    const onSelect = vi.fn();
+    render(
+      <AppShell
+        store={store}
+        recentFiles={[
+          { filePath: '/docs/Alpha-Guide.md', filename: 'Alpha-Guide.md' },
+          { filePath: '/docs/beta-notes.md', filename: 'beta-notes.md' },
+          { filePath: '/docs/gamma.md', filename: 'gamma.md' },
+        ]}
+        onSelectRecentFile={onSelect}
+      />
+    );
+
+    // Open Home search via persistent top-bar search button
+    fireEvent.click(screen.getByTestId('android-search-btn'));
+    const input = screen.getByTestId('android-home-search-input');
+
+    // Case-insensitive match
+    fireEvent.change(input, { target: { value: 'ALPHA' } });
+    expect(screen.getByTestId('empty-recent-item-Alpha-Guide.md')).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-recent-item-beta-notes.md')).toBeNull();
+    expect(screen.queryByTestId('empty-recent-item-gamma.md')).toBeNull();
+
+    // No matching entries state
+    fireEvent.change(input, { target: { value: 'does-not-exist' } });
+    expect(screen.getByTestId('android-no-matching-recents')).toHaveTextContent(
+      'No matching recent files'
+    );
+
+    // Clear restores full list
+    fireEvent.click(screen.getByTestId('android-home-search-clear'));
+    expect(screen.getByTestId('empty-recent-item-Alpha-Guide.md')).toBeInTheDocument();
+    expect(screen.getByTestId('empty-recent-item-beta-notes.md')).toBeInTheDocument();
+    expect(screen.getByTestId('empty-recent-item-gamma.md')).toBeInTheDocument();
+
+    // Selecting still works
+    fireEvent.click(screen.getByTestId('empty-recent-item-beta-notes.md'));
+    expect(onSelect).toHaveBeenCalledWith('/docs/beta-notes.md');
+  });
+
+  it('shows minimal startup surface instead of Home while Android startup restoration is in progress (P3.2)', () => {
+    render(<AppShell store={store} isRestoring={true} recentFiles={[]} />);
+
+    expect(screen.getByTestId('android-startup-surface')).toBeInTheDocument();
+    expect(screen.queryByTestId('android-home-brand')).toBeNull();
+    expect(screen.queryByTestId('android-home-recents')).toBeNull();
+  });
 });

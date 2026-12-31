@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTabStore } from './tabStore';
-import { restoreTabsOnStartup, saveOpenTabsToSettings, DocumentLoader } from './tabRestore';
+import {
+  restoreTabsOnStartup,
+  saveOpenTabsToSettings,
+  createStartupRestoreCoordinator,
+  DocumentLoader,
+} from './tabRestore';
 import { SettingsStore, InMemorySettingsAdapter } from '../preferences/settingsStore';
 import { AppSettings, DEFAULT_APP_SETTINGS } from '../preferences/types';
 
@@ -371,5 +376,181 @@ describe('Tab Restoration Logic (US-026.3)', () => {
 
     tabStore.openTab({ filePath: '/docs/safe.md', filename: 'safe.md', content: '# Safe' });
     await expect(saveOpenTabsToSettings(tabStore, settingsStore)).resolves.toBeUndefined();
+  });
+
+  it('keeps the middle lastActiveTab active when 3+ tabs load asynchronously out of order (P3.2)', async () => {
+    const tabStore = createTabStore();
+    const adapter = new InMemorySettingsAdapter({
+      ...DEFAULT_APP_SETTINGS,
+      restoreOpenTabs: true,
+      openTabs: ['/docs/first.md', '/docs/middle.md', '/docs/last.md'],
+      lastActiveTab: '/docs/middle.md',
+    });
+    const settingsStore = new SettingsStore(adapter);
+    await settingsStore.load();
+
+    // Out-of-order deferred loaders: last resolves first, middle second, first last
+    const deferred: Record<string, (v: { filePath: string; filename: string; content: string }) => void> = {};
+    const mockLoader: DocumentLoader = vi.fn().mockImplementation(
+      (filePath: string) =>
+        new Promise((resolve) => {
+          deferred[filePath] = resolve;
+        })
+    );
+
+    const coordinator = createStartupRestoreCoordinator();
+    expect(coordinator.getState()).toBe('not-started');
+    coordinator.markRestoring();
+    expect(coordinator.getState()).toBe('restoring');
+
+    const restorePromise = restoreTabsOnStartup({
+      tabStore,
+      settingsStore,
+      docLoader: mockLoader,
+      shouldActivate: () => !coordinator.hasExternalActivation(),
+    });
+
+    // Resolve last tab FIRST (must NOT become active or jump to index 0)
+    deferred['/docs/last.md']({
+      filePath: '/docs/last.md',
+      filename: 'last.md',
+      content: '# Last',
+    });
+    await Promise.resolve();
+    expect(tabStore.getState().activeTabId).toBeNull();
+
+    // Resolve middle tab SECOND
+    deferred['/docs/middle.md']({
+      filePath: '/docs/middle.md',
+      filename: 'middle.md',
+      content: '# Middle',
+    });
+    await Promise.resolve();
+
+    // Resolve first tab LAST
+    deferred['/docs/first.md']({
+      filePath: '/docs/first.md',
+      filename: 'first.md',
+      content: '# First',
+    });
+
+    const result = await restorePromise;
+    coordinator.markRestored();
+    expect(coordinator.isComplete()).toBe(true);
+    expect(coordinator.getState()).toBe('restored');
+
+    // Tab order strictly matches persisted order despite out-of-order resolution
+    expect(tabStore.getState().tabs.map((t) => t.filePath)).toEqual([
+      '/docs/first.md',
+      '/docs/middle.md',
+      '/docs/last.md',
+    ]);
+    // Middle tab is active (NOT the last tab in the array)
+    expect(result.restoredActiveFilePath).toBe('/docs/middle.md');
+    expect(tabStore.getActiveTab()?.filePath).toBe('/docs/middle.md');
+
+    // Navigating Home and back preserves lastActiveTab
+    const middleId = tabStore.getActiveTab()!.id;
+    tabStore.switchTab(null);
+    await saveOpenTabsToSettings(tabStore, settingsStore);
+    expect(settingsStore.getSettings().lastActiveTab).toBe('/docs/middle.md');
+    tabStore.switchTab(middleId);
+    expect(tabStore.getActiveTab()?.filePath).toBe('/docs/middle.md');
+  });
+
+  it('prevents restoration fallback from overwriting an externally activated tab (P3.2)', async () => {
+    const tabStore = createTabStore();
+    const adapter = new InMemorySettingsAdapter({
+      ...DEFAULT_APP_SETTINGS,
+      restoreOpenTabs: true,
+      openTabs: ['/docs/first.md', '/docs/middle.md', '/docs/last.md'],
+      lastActiveTab: '/docs/middle.md',
+    });
+    const settingsStore = new SettingsStore(adapter);
+    await settingsStore.load();
+
+    const coordinator = createStartupRestoreCoordinator();
+    coordinator.markRestoring();
+
+    const externalTab = tabStore.openTab({
+      filePath: '/docs/launch-arg.md',
+      filename: 'launch-arg.md',
+      content: '# CLI',
+    });
+    coordinator.markExternalActivation();
+
+    await restoreTabsOnStartup({
+      tabStore,
+      settingsStore,
+      shouldActivate: () => !coordinator.hasExternalActivation(),
+      docLoader: async (p) => ({
+        filePath: p,
+        filename: p.split('/').pop() || 'doc.md',
+        content: `# ${p}`,
+      }),
+    });
+
+    expect(tabStore.getState().activeTabId).toBe(externalTab.id);
+    expect(tabStore.getActiveTab()?.filePath).toBe('/docs/launch-arg.md');
+  });
+
+  it('persists reordered tabs and preserves active tab identity and order after closing (P3.2)', async () => {
+    const tabStore1 = createTabStore();
+    const adapter = new InMemorySettingsAdapter();
+    const settingsStore1 = new SettingsStore(adapter);
+    await settingsStore1.load();
+
+    tabStore1.openTab({ filePath: '/docs/a.md', filename: 'a.md', content: '# A' });
+    const tabB = tabStore1.openTab({ filePath: '/docs/b.md', filename: 'b.md', content: '# B' });
+    tabStore1.openTab({ filePath: '/docs/c.md', filename: 'c.md', content: '# C' });
+    tabStore1.switchTab(tabB.id);
+
+    // Move C (index 2) to index 0 -> [C, A, B]
+    expect(tabStore1.reorderTab(2, 0)).toBe(true);
+    expect(tabStore1.getState().tabs.map((t) => t.filePath)).toEqual([
+      '/docs/c.md',
+      '/docs/a.md',
+      '/docs/b.md',
+    ]);
+    // Active tab identity preserved
+    expect(tabStore1.getActiveTab()?.id).toBe(tabB.id);
+    expect(tabStore1.getActiveTab()?.filePath).toBe('/docs/b.md');
+
+    await saveOpenTabsToSettings(tabStore1, settingsStore1);
+    expect(settingsStore1.getSettings().openTabs).toEqual([
+      '/docs/c.md',
+      '/docs/a.md',
+      '/docs/b.md',
+    ]);
+    expect(settingsStore1.getSettings().lastActiveTab).toBe('/docs/b.md');
+
+    // Restart and verify reordered sequence + active tab restored
+    const tabStore2 = createTabStore();
+    const settingsStore2 = new SettingsStore(adapter);
+    await settingsStore2.load();
+    await restoreTabsOnStartup({
+      tabStore: tabStore2,
+      settingsStore: settingsStore2,
+      docLoader: async (p) => ({
+        filePath: p,
+        filename: p.split('/').pop() || 'doc.md',
+        content: `# ${p}`,
+      }),
+    });
+    expect(tabStore2.getState().tabs.map((t) => t.filePath)).toEqual([
+      '/docs/c.md',
+      '/docs/a.md',
+      '/docs/b.md',
+    ]);
+    expect(tabStore2.getActiveTab()?.filePath).toBe('/docs/b.md');
+
+    // Closing middle tab (A) preserves relative order [C, B]
+    const tabAId = tabStore2.getState().tabs[1].id;
+    tabStore2.closeTab(tabAId);
+    expect(tabStore2.getState().tabs.map((t) => t.filePath)).toEqual([
+      '/docs/c.md',
+      '/docs/b.md',
+    ]);
+    expect(tabStore2.getActiveTab()?.filePath).toBe('/docs/b.md');
   });
 });

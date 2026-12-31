@@ -12,7 +12,15 @@ import type { TabItem } from './features/tabs/types';
 import { triggerPrint } from './features/viewport/printController';
 import { SettingsModal, settingsStore, WailsSettingsAdapter } from './features/preferences';
 import { recentsStore, useRecentFiles, WailsRecentsAdapter, isWailsRuntimeAvailable } from './features/recents';
-import { restoreTabsOnStartup, saveOpenTabsToSettings, handleFileChanged, syncTabWatches, WailsWatcherAdapter } from './features/tabs';
+import {
+  restoreTabsOnStartup,
+  saveOpenTabsToSettings,
+  createStartupRestoreCoordinator,
+  handleFileChanged,
+  syncTabWatches,
+  WailsWatcherAdapter,
+  type StartupRestoreState,
+} from './features/tabs';
 import { ErrorBoundary } from './features/errors';
 import { ToastContainer, defaultToastStore } from './features/notifications';
 import { isAndroidRuntime } from './utils/platform';
@@ -81,7 +89,11 @@ const DocumentTabRenderer = React.memo<DocumentTabRendererProps>(({ tab, onOpenD
 DocumentTabRenderer.displayName = 'DocumentTabRenderer';
 
 export function App() {
+  const isAndroid = isAndroidRuntime();
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [startupState, setStartupState] = useState<StartupRestoreState>(() =>
+    isAndroid ? 'restoring' : 'not-started'
+  );
   const { recentFiles, addRecentFile, removeRecentFile, clearRecentFiles } = useRecentFiles(recentsStore);
 
   const handleOpenFileRef = useRef<() => Promise<void>>();
@@ -150,31 +162,58 @@ export function App() {
     };
     window.addEventListener('contextmenu', handleGlobalContextMenu);
 
-    // 0. Sequential startup: load recents & preferences, restore tabs, then load initial CLI document
+    // 0. Authoritative startup coordinator: load recents, settings, initial launch doc, and restore tabs
+    const coordinator = createStartupRestoreCoordinator();
+    coordinator.markRestoring();
+
+    let isDisposed = false;
     let startupResolve: () => void;
     const startupPromise = new Promise<void>((resolve) => {
       startupResolve = resolve;
     });
 
     const initializeStartup = async () => {
+      let hadError = false;
+
       // Wire frontend stores to persistent Go services when running inside Wails
       if (isWailsRuntimeAvailable()) {
         recentsStore.setAdapter(new WailsRecentsAdapter());
         settingsStore.setAdapter(new WailsSettingsAdapter());
       }
 
-      try {
-        await recentsStore.load();
-      } catch (err) {
+      // Load recents in parallel with settings + initial launch document check.
+      const recentsPromise = recentsStore.load().catch((err) => {
         console.warn('Failed to load recent files on startup:', err);
-      }
+      });
+
+      // Check for an explicit CLI / OS launch document using GetInitialDocument()
+      // (NEVER GetCurrentDocument(), which returns the last LoadFile() call during tab restoration
+      // and previously overwrote the restored lastActiveTab with the last tab in the array).
+      const initialDocPromise = SpikeDocumentService.GetInitialDocument().catch((err) => {
+        console.warn('GetInitialDocument returned empty or failed:', err);
+        return null;
+      });
 
       try {
         await settingsStore.load();
-        // Step 1: Restore previously open tabs in order and reactivate last active tab if available
+      } catch (err) {
+        hadError = true;
+        console.warn('Failed to load persisted settings on startup:', err);
+      }
+
+      const initialDoc = await initialDocPromise;
+      const hasInitialDoc = Boolean(initialDoc && (initialDoc.filePath || initialDoc.content));
+      if (hasInitialDoc) {
+        coordinator.markExternalActivation();
+      }
+
+      try {
+        // Step 1: Restore previously open tabs in saved order and reactivate lastActiveTab
+        // ONLY when no explicit initial launch document or external open occurred.
         await restoreTabsOnStartup({
           tabStore,
           settingsStore,
+          shouldActivate: () => !coordinator.hasExternalActivation(),
           docLoader: async (p) => {
             const doc = await SpikeDocumentService.LoadFile(p);
             return {
@@ -186,39 +225,43 @@ export function App() {
           },
         });
       } catch (err) {
-        console.warn('Failed to load persisted settings or restore tabs on startup:', err);
+        hadError = true;
+        console.warn('Failed to restore tabs on startup:', err);
       }
 
-      // Steps 2 & 3: Check for initial document loaded via OS / CLI argument, append to END of tab list, and set active
-      try {
-        const current = await SpikeDocumentService.GetCurrentDocument();
-        if (current && (current.filePath || current.content)) {
-          const tab = tabStore.openTab({
-            filePath: current.filePath,
-            filename: current.filename,
-            parentDir: current.dir,
-            content: current.content,
-            status: 'ready',
-          }, true);
-          if (tab && tab.id) {
-            tabStore.switchTab(tab.id);
-          }
-          addRecentFile(current.filePath);
+      // Step 2: If an explicit CLI / OS launch document exists, append it to END of tab list and activate it.
+      if (hasInitialDoc && initialDoc) {
+        const tab = tabStore.openTab({
+          filePath: initialDoc.filePath,
+          filename: initialDoc.filename,
+          parentDir: initialDoc.dir,
+          content: initialDoc.content,
+          status: 'ready',
+        }, true);
+        if (tab && tab.id) {
+          tabStore.switchTab(tab.id);
         }
-      } catch (err) {
-        console.warn('GetCurrentDocument returned empty or failed:', err);
-      } finally {
-        startupResolve();
+        addRecentFile(initialDoc.filePath);
       }
+
+      // Ensure recents are ready before revealing Home (when no active document exists).
+      await recentsPromise;
+
+      if (hadError) {
+        coordinator.markFailed();
+      } else {
+        coordinator.markRestored();
+      }
+      if (!isDisposed) {
+        setStartupState(coordinator.getState());
+      }
+      startupResolve();
     };
 
     initializeStartup();
 
     // Automatically persist open tab paths whenever tabs change (after startup restoration is complete)
-    let isStartupComplete = false;
-    startupPromise.then(() => {
-      isStartupComplete = true;
-    });
+    const isStartupComplete = () => coordinator.isComplete();
 
     let saveTabsTimer: ReturnType<typeof setTimeout> | undefined;
     let lastFlushedTabsKey: string | null = null;
@@ -231,7 +274,7 @@ export function App() {
       return JSON.stringify({ paths, activePath });
     };
     const flushTabSave = () => {
-      if (!isStartupComplete) return;
+      if (!isStartupComplete()) return;
       clearTimeout(saveTabsTimer);
       saveTabsTimer = undefined;
       const key = computeTabsSaveKey();
@@ -244,7 +287,7 @@ export function App() {
     };
 
     const unsubscribeTabs = tabStore.subscribe(() => {
-      if (!isStartupComplete) return;
+      if (!isStartupComplete()) return;
       lastFlushedTabsKey = null;
       clearTimeout(saveTabsTimer);
       saveTabsTimer = setTimeout(() => {
@@ -291,6 +334,7 @@ export function App() {
 
     // 2. Listen for document open events from secondary instances or OS file associations
     Events.On('document:open', async (eventData: any) => {
+      coordinator.markExternalActivation();
       await startupPromise;
       const data = eventData?.data;
       if (data) {
@@ -312,6 +356,7 @@ export function App() {
     });
 
     Events.On('file:open', async (pathData: any) => {
+      coordinator.markExternalActivation();
       await startupPromise;
       const p = typeof pathData === 'string' ? pathData : pathData?.data;
       if (typeof p === 'string' && p.trim()) {
@@ -320,6 +365,7 @@ export function App() {
     });
 
     Events.On('android:open-document', async (eventData: any) => {
+      coordinator.markExternalActivation();
       await startupPromise;
       const data = eventData?.data;
       if (data && typeof data.path === 'string' && data.path.trim()) {
@@ -367,6 +413,7 @@ export function App() {
     WML.Reload();
 
     return () => {
+      isDisposed = true;
       window.removeEventListener('contextmenu', handleGlobalContextMenu);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', flushTabSave);
@@ -440,6 +487,7 @@ export function App() {
         onRemoveRecentFile={removeRecentFile}
         onClearRecentFiles={clearRecentFiles}
         recentFiles={recentFiles}
+        isRestoring={isAndroid && (startupState === 'not-started' || startupState === 'restoring')}
         renderDocument={renderDocument}
       />
 

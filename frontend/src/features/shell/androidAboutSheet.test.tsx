@@ -1,6 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { AndroidAboutSheet } from './AndroidAboutSheet';
+
+const mockOpenURL = vi.fn().mockResolvedValue(undefined);
+vi.mock('@wailsio/runtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@wailsio/runtime')>();
+  return {
+    ...actual,
+    Browser: {
+      ...actual.Browser,
+      OpenURL: (...args: unknown[]) => mockOpenURL(...args),
+    },
+  };
+});
 import { AppShell } from './AppShell';
 import { createTabStore } from '../tabs/tabStore';
 import { dispatchBackPress } from '../../utils/androidBack';
@@ -21,7 +33,7 @@ describe('AndroidAboutSheet', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('displays Lumark identity, version, updated copy, and close controls without drag handle', () => {
+  it('displays Lumark identity, tagline, description, capabilities, publisher link, and version without drag handle', () => {
     render(<AndroidAboutSheet isOpen={true} onClose={vi.fn()} />);
 
     expect(screen.getByTestId('android-about-modal')).toHaveAttribute('role', 'dialog');
@@ -34,14 +46,35 @@ describe('AndroidAboutSheet', () => {
     expect(titleGroup).not.toBeNull();
     expect(titleGroup?.querySelector('.header-icon-badge .icon-info')).not.toBeNull();
     expect(screen.getByText('Lumark')).toBeInTheDocument();
-    expect(screen.getByText('Version 0.1.0')).toBeInTheDocument();
-    expect(screen.getByText('A clean and focused Markdown reader.')).toBeInTheDocument();
+    expect(screen.getByText('Your space for focused Markdown reading.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Open and read your Markdown documents with a distraction-free interface. Organize your reading with tabs, navigate documents using the table of contents, search within files, and customize your reading experience with flexible display settings.'
+        'Lumark is a clean, thoughtfully designed Markdown reader that makes reading and navigating documents feel effortless. Open your documents, move between files with tabs, explore long documents through the table of contents, and customize the reading experience to suit your preferences.'
       )
     ).toBeInTheDocument();
     expect(screen.getByText('Your documents stay on your device.')).toBeInTheDocument();
+
+    // Capabilities section
+    const capabilities = screen.getByTestId('android-about-capabilities');
+    expect(capabilities.querySelectorAll('li')).toHaveLength(6);
+    expect(screen.getByText('Focused Markdown reading')).toBeInTheDocument();
+    expect(screen.getByText('Multiple document tabs')).toBeInTheDocument();
+    expect(screen.getByText('Document navigation with Table of Contents')).toBeInTheDocument();
+    expect(screen.getByText('Fast in-document search')).toBeInTheDocument();
+    expect(screen.getByText('Customizable reading experience')).toBeInTheDocument();
+    expect(screen.getByText('Local document access')).toBeInTheDocument();
+
+    // Publisher section
+    expect(screen.getByText('Publisher')).toBeInTheDocument();
+    const publisherBtn = screen.getByTestId('android-about-publisher-link');
+    expect(publisherBtn).toHaveTextContent('vibeversa');
+    expect(publisherBtn).toHaveTextContent('github.com/vibeversa/Lumark');
+
+    mockOpenURL.mockClear();
+    fireEvent.click(publisherBtn);
+    expect(mockOpenURL).toHaveBeenCalledWith('https://github.com/vibeversa/Lumark');
+
+    expect(screen.getByText('Version 0.1.0')).toBeInTheDocument();
     expect(screen.getByTestId('android-about-dismiss')).toBeInTheDocument();
     expect(screen.getByTestId('android-about-close-btn')).toBeInTheDocument();
   });

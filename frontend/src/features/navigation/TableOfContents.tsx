@@ -47,6 +47,8 @@ export interface TableOfContentsProps {
   autoScrollActiveItem?: boolean;
   initialScrollTop?: number;
   onScrollTopChange?: (scrollTop: number) => void;
+  hideCounter?: boolean;
+  onCounterChange?: (counterText: string) => void;
 }
 
 /**
@@ -72,6 +74,8 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
   autoScrollActiveItem = true,
   initialScrollTop,
   onScrollTopChange,
+  hideCounter = false,
+  onCounterChange,
 }) => {
   // Use hook if explicit items/tree are not supplied
   const hookData = useTableOfContents({
@@ -140,6 +144,12 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
     const total = String(effectiveItems.length).padStart(2, '0');
     return `${current} / ${total}`;
   }, [activeIndex, effectiveItems.length]);
+
+  React.useEffect(() => {
+    if (onCounterChange) {
+      onCounterChange(counterText);
+    }
+  }, [onCounterChange, counterText]);
 
   const railRef = React.useRef<HTMLElement | null>(null);
   const activeItemRef = React.useRef<HTMLLIElement | null>(null);
@@ -415,7 +425,7 @@ export const TableOfContents: React.FC<TableOfContentsProps> = ({
                 Close
               </button>
             )}
-            {hasHeadings && counterText && (
+            {!hideCounter && hasHeadings && counterText && (
               <div className="toc-counter" dir="ltr" data-testid="toc-counter">
                 {counterText}
               </div>

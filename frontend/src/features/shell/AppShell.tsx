@@ -29,6 +29,7 @@ export interface AppShellProps {
   onRemoveRecentFile?: (filePath: string) => void;
   onClearRecentFiles?: () => void;
   recentFiles?: RecentFileItem[];
+  isRestoring?: boolean;
   renderDocument?: (activeTab: TabItem) => React.ReactNode;
   className?: string;
 }
@@ -90,6 +91,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onRemoveRecentFile,
   onClearRecentFiles,
   recentFiles = [],
+  isRestoring = false,
   renderDocument,
   className = '',
 }) => {
@@ -458,18 +460,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </span>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="android-header-title-btn is-home"
-                  onClick={handleNavigateHome}
-                  aria-label="Lumark Home"
-                  data-testid="app-brand-btn"
-                >
-                  <span className="brand-badge android-brand-badge" aria-hidden="true">
-                    <AppLogo size={16} />
-                  </span>
-                  <span className="android-header-title">Lumark</span>
-                </button>
+                <div className="android-header-spacer" aria-hidden="true" />
               )}
 
               <div className="android-header-actions">
@@ -487,17 +478,19 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </span>
                 </button>
 
-                {activeTab && (
-                  <button
-                    type="button"
-                    className="ghost-btn header-btn header-icon-btn"
-                    onClick={() => window.dispatchEvent(new CustomEvent('lumark:toggle-search'))}
-                    aria-label="Search in document"
-                    data-testid="android-search-btn"
-                  >
-                    <Icon name="search" size={18} strokeWidth={2} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="ghost-btn header-btn header-icon-btn"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent(activeTab ? 'lumark:toggle-search' : 'lumark:toggle-home-search')
+                    )
+                  }
+                  aria-label={activeTab ? 'Search in document' : 'Search recent files'}
+                  data-testid="android-search-btn"
+                >
+                  <Icon name="search" size={18} strokeWidth={2} />
+                </button>
 
                 <button
                   type="button"
@@ -522,6 +515,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             onSelectTab={actions.switchTab}
             onCloseTab={actions.closeTab}
             onCloseAllTabs={actions.closeAllTabs}
+            onReorderTab={actions.reorderTab}
             onOpenFile={onOpenFile}
             onClose={() => setIsTabSwitcherOpen(false)}
           />
@@ -905,7 +899,14 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Viewport Container */}
       <main className="app-viewport main-stage" role="main">
         {!hasTabs || !activeTab ? (
-          isAndroid ? (
+          isRestoring && isAndroid ? (
+            <div
+              className="android-startup-surface"
+              aria-busy="true"
+              aria-label="Restoring session"
+              data-testid="android-startup-surface"
+            />
+          ) : isAndroid ? (
             <AndroidHomeView
               onOpenFile={onOpenFile}
               onSelectRecentFile={onSelectRecentFile}

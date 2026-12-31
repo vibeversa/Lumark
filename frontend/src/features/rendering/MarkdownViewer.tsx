@@ -286,6 +286,7 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   const initialGlobalTocRef = React.useRef(savedViewState?.tocOpen ?? globalTocDefault);
 
   const tocData = useTableOfContents({ markdown: rawMarkdown });
+  const [tocCounterText, setTocCounterText] = React.useState('');
   const initialTocOpen = showToc !== undefined ? showToc : initialGlobalTocRef.current;
 
   const tocToggle = useTocToggle({
@@ -991,7 +992,18 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
                   <div className="toc-sheet-handle" aria-hidden="true" />
                 </div>
                 <div className="toc-sheet-header">
-                  <span className="toc-sheet-title">Table of Contents</span>
+                  <div className="toc-sheet-title-group">
+                    <span className="toc-sheet-title">Table of Contents</span>
+                    {tocData.items.length > 0 && tocCounterText && (
+                      <span
+                        className="toc-sheet-counter"
+                        dir="ltr"
+                        data-testid="toc-sheet-counter"
+                      >
+                        {tocCounterText}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     className="toc-sheet-close-btn"
@@ -1017,6 +1029,8 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
                 zoomFactor={zoomFactor}
                 className="toc-in-sheet"
                 autoScrollActiveItem={false}
+                hideCounter={true}
+                onCounterChange={setTocCounterText}
                 initialScrollTop={getTabViewState(tabId)?.tocScrollTop ?? 0}
                 onScrollTopChange={(scrollTop) => saveTabViewState(tabId, { tocScrollTop: scrollTop })}
               />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { RecentsStore, RecentsBackendAdapter } from './recentsStore';
+import { RecentsStore, RecentsBackendAdapter, InMemoryRecentsAdapter, DEFAULT_MAX_RECENT_FILES } from './recentsStore';
 import { RecentFileItem } from './types';
 
 function createPersistentMockAdapter(): RecentsBackendAdapter & { snapshot: () => RecentFileItem[] } {
@@ -102,5 +102,28 @@ describe('RecentsStore persistence (P3.1.7)', () => {
     expect(loaded).toEqual([]);
     expect(store.isReady()).toBe(true);
     warnSpy.mockRestore();
+  });
+
+  it('retains the newest 50 recent files by default and deduplicates entries (P3.2)', async () => {
+    expect(DEFAULT_MAX_RECENT_FILES).toBe(50);
+    const adapter = new InMemoryRecentsAdapter();
+    const store = new RecentsStore(adapter);
+    await store.load();
+
+    for (let i = 0; i < 55; i += 1) {
+      await store.addRecentFile(`/docs/file-${String(i).padStart(2, '0')}.md`);
+    }
+
+    const items = store.getRecentFiles();
+    expect(items).toHaveLength(50);
+    expect(items[0].filename).toBe('file-54.md');
+    expect(items[49].filename).toBe('file-05.md');
+
+    // Re-adding an existing entry moves it to front without duplicating
+    await store.addRecentFile('/docs/file-10.md');
+    const deduped = store.getRecentFiles();
+    expect(deduped).toHaveLength(50);
+    expect(deduped[0].filename).toBe('file-10.md');
+    expect(deduped.filter((x) => x.filename === 'file-10.md')).toHaveLength(1);
   });
 });

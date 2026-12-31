@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppLogo } from '../../components/AppLogo';
 import { Icon } from '../../components/Icon';
 import { RecentFileItem } from './EmptyState';
@@ -44,8 +44,8 @@ function formatLastOpened(value?: string | number): string | null {
 }
 
 /**
- * Minimal, Android-only Home screen (P3.1.4).
- * Displays only: centered Lumark icon and brand name, scrollable Recent Files list,
+ * Minimal, Android-only Home screen (P3.1.4 / P3.2).
+ * Displays: centered Lumark icon and brand name, searchable scrollable Recent Files list,
  * and a prominent bottom-anchored Open File action (respecting safe-area insets).
  */
 export const AndroidHomeView: React.FC<AndroidHomeViewProps> = ({
@@ -56,6 +56,48 @@ export const AndroidHomeView: React.FC<AndroidHomeViewProps> = ({
   recentFiles = [],
   className = '',
 }) => {
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleToggleSearch = () => {
+      setIsSearchOpen((prev) => {
+        const next = !prev;
+        if (!next) {
+          setSearchQuery('');
+        }
+        return next;
+      });
+    };
+
+    window.addEventListener('lumark:toggle-home-search', handleToggleSearch);
+    return () => {
+      window.removeEventListener('lumark:toggle-home-search', handleToggleSearch);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isSearchOpen) {
+      requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+      });
+    }
+  }, [isSearchOpen]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredRecents = useMemo(() => {
+    if (!normalizedQuery) return recentFiles;
+    return recentFiles.filter((file) =>
+      file.filename.toLowerCase().includes(normalizedQuery)
+    );
+  }, [recentFiles, normalizedQuery]);
+
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    searchInputRef.current?.focus();
+  };
+
   return (
     <div
       className={`android-home-container ${className}`.trim()}
@@ -63,7 +105,7 @@ export const AndroidHomeView: React.FC<AndroidHomeViewProps> = ({
       aria-label="Home - no document open"
       data-testid="home-view"
     >
-      {/* A. Fixed Centered Brand Header */}
+      {/* A. Fixed Centered Brand Header (single authoritative Home identity) */}
       <header className="android-home-brand" data-testid="android-home-brand">
         <span className="brand-badge android-home-logo" aria-hidden="true">
           <AppLogo size={34} />
@@ -81,7 +123,7 @@ export const AndroidHomeView: React.FC<AndroidHomeViewProps> = ({
           <h2 className="android-home-recents-title" id="androidRecentHeading">
             Recent Files
           </h2>
-          {recentFiles.length > 0 && onClearRecentFiles && (
+          {!normalizedQuery && recentFiles.length > 0 && onClearRecentFiles && (
             <button
               type="button"
               className="android-home-clear-btn"
@@ -94,10 +136,50 @@ export const AndroidHomeView: React.FC<AndroidHomeViewProps> = ({
           )}
         </div>
 
+        {isSearchOpen && (
+          <div className="android-home-search-bar" data-testid="android-home-search-bar">
+            <Icon name="search" size={16} strokeWidth={2} />
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="android-home-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (searchQuery) {
+                    setSearchQuery('');
+                  } else {
+                    setIsSearchOpen(false);
+                  }
+                }
+              }}
+              placeholder="Search recent files..."
+              aria-label="Search recent files"
+              data-testid="android-home-search-input"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="android-home-search-clear"
+                onClick={handleClearSearch}
+                aria-label="Clear search"
+                data-testid="android-home-search-clear"
+              >
+                <Icon name="close" size={15} strokeWidth={2} />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="android-home-recents-scroll" data-testid="android-home-scroll">
-          {recentFiles.length > 0 ? (
+          {recentFiles.length === 0 ? (
+            <p className="android-home-no-recents" data-testid="android-no-recents">
+              No recent files
+            </p>
+          ) : filteredRecents.length > 0 ? (
             <ul className="android-home-recents-list" role="list">
-              {recentFiles.map((file) => {
+              {filteredRecents.map((file) => {
                 const lastOpenedLabel = formatLastOpened(file.lastOpenedAt ?? file.lastOpened);
                 const isMissing = file.exists === false;
 
@@ -157,8 +239,8 @@ export const AndroidHomeView: React.FC<AndroidHomeViewProps> = ({
               })}
             </ul>
           ) : (
-            <p className="android-home-no-recents" data-testid="android-no-recents">
-              No recent files
+            <p className="android-home-no-recents" data-testid="android-no-matching-recents">
+              No matching recent files
             </p>
           )}
         </div>
