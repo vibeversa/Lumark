@@ -994,6 +994,8 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
                 <div className="toc-sheet-header">
                   <div className="toc-sheet-title-group">
                     <span className="toc-sheet-title">Table of Contents</span>
+                  </div>
+                  <div className="toc-sheet-header-actions">
                     {tocData.items.length > 0 && tocCounterText && (
                       <span
                         className="toc-sheet-counter"
@@ -1003,16 +1005,16 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
                         {tocCounterText}
                       </span>
                     )}
+                    <button
+                      type="button"
+                      className="toc-sheet-close-btn"
+                      onClick={tocToggle.close}
+                      aria-label="Close Table of Contents"
+                      data-testid="toc-sheet-close-btn"
+                    >
+                      <Icon name="close" size={18} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="toc-sheet-close-btn"
-                    onClick={tocToggle.close}
-                    aria-label="Close Table of Contents"
-                    data-testid="toc-sheet-close-btn"
-                  >
-                    <Icon name="close" size={18} />
-                  </button>
                 </div>
               </div>
               <TableOfContents

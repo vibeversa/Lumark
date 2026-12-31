@@ -164,9 +164,18 @@ Architecture details.
       );
 
       const sheetHeader = document.querySelector('.toc-sheet-header');
+      const titleGroup = document.querySelector('.toc-sheet-title-group');
+      const headerActions = document.querySelector('.toc-sheet-header-actions');
       const sheetCounter = screen.getByTestId('toc-sheet-counter');
+      const closeBtn = screen.getByTestId('toc-sheet-close-btn');
       expect(sheetHeader).not.toBeNull();
+      expect(titleGroup).not.toBeNull();
+      expect(headerActions).not.toBeNull();
       expect(sheetHeader).toContainElement(sheetCounter);
+      expect(titleGroup).not.toContainElement(sheetCounter);
+      expect(headerActions).toContainElement(sheetCounter);
+      expect(headerActions).toContainElement(closeBtn);
+      expect(sheetCounter).toHaveAttribute('dir', 'ltr');
       expect(sheetCounter).toHaveTextContent('01 / 03');
 
       // Duplicate counter must NOT be rendered inside the scrollable TOC sidebar
