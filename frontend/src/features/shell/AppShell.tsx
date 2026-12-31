@@ -408,25 +408,27 @@ export const AppShell: React.FC<AppShellProps> = ({
       className={`app-shell-root app-window ${activeTab ? 'is-reading' : 'is-home'} ${className}`.trim()}
       testId="app-shell-root"
     >
-      {/* Floating Exit Button for Focus Mode */}
-      <button
-        type="button"
-        className="focus-exit-btn"
-        id="exitFocusBtn"
-        title={isAndroid ? 'Exit Full Screen' : 'Exit Focus Mode (Esc)'}
-        onClick={exitFocusMode}
-        aria-label="Exit Focus Mode"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-        </svg>
-        <span>{isAndroid ? 'Exit' : 'Exit Focus'}</span>
-        {!isAndroid && <kbd>Esc</kbd>}
-      </button>
+      {/* Floating Exit Button for Focus Mode (desktop only; Android uses system Back) */}
+      {!isAndroid && (
+        <button
+          type="button"
+          className="focus-exit-btn"
+          id="exitFocusBtn"
+          title="Exit Focus Mode (Esc)"
+          onClick={exitFocusMode}
+          aria-label="Exit Focus Mode"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+          </svg>
+          <span>Exit Focus</span>
+          <kbd>Esc</kbd>
+        </button>
+      )}
 
       {isAndroid && showFocusHint && (
         <div className="android-focus-hint" role="status" aria-live="polite" data-testid="android-focus-hint">
-          Press Back or tap Exit to leave full screen
+          Press Back to leave full screen
         </div>
       )}
 

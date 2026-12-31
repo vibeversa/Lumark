@@ -871,6 +871,10 @@ html.android-runtime .android-drawer-open-btn:active {
   background-color: var(--accent-teal-hover);
 }
 
+html.android-runtime body.focus-mode .markdown-content {
+  padding-top: 0;
+}
+
 html.android-runtime .android-focus-hint {
   position: fixed;
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));

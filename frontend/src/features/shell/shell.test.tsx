@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { Window } from '@wailsio/runtime';
 import { AppShell } from './AppShell';
 import { createTabStore, TabStore } from '../tabs/tabStore';
+import { handleAndroidBackAction } from '../../utils/androidBack';
 
 describe('AppShell Integration & Component Tests (US-007.4)', () => {
   let store: TabStore;
@@ -303,5 +304,65 @@ describe('AppShell Integration & Component Tests (US-007.4)', () => {
     const tabsCssContent = fs.readFileSync(tabsCssPath, 'utf-8');
     expect(tabsCssContent).toMatch(/\.tab-item[^{]*\{[^}]*--wails-draggable:\s*no-drag/);
     expect(tabsCssContent).toMatch(/\.tab-item[^{]*\{[^}]*-webkit-app-region:\s*no-drag/);
+  });
+
+  it('hides the floating exit button in Android full-screen mode and leaves via Back', () => {
+    const win = window as unknown as { _wails?: { environment?: { OS?: string } } };
+    const previousWails = win._wails;
+    win._wails = { environment: { OS: 'android' } };
+
+    try {
+      const { container } = render(<AppShell store={store} />);
+
+      expect(container.querySelector('#exitFocusBtn')).toBeNull();
+
+      act(() => {
+        document.body.classList.add('focus-mode');
+        window.dispatchEvent(new CustomEvent('focus-mode-change', { detail: true }));
+      });
+
+      expect(container.querySelector('#exitFocusBtn')).toBeNull();
+      const hint = screen.getByTestId('android-focus-hint');
+      expect(hint).toHaveTextContent('Press Back to leave full screen');
+      expect(hint).not.toHaveTextContent(/exit/i);
+
+      let handled = false;
+      act(() => {
+        handled = handleAndroidBackAction() === 'handled';
+      });
+
+      expect(handled).toBe(true);
+      expect(document.body.classList.contains('focus-mode')).toBe(false);
+      expect(screen.queryByTestId('android-focus-hint')).toBeNull();
+      expect(container.querySelector('#exitFocusBtn')).toBeNull();
+    } finally {
+      document.body.classList.remove('focus-mode');
+      win._wails = previousWails;
+    }
+  });
+
+  it('preserves the floating exit button on desktop in focus mode and exits on click or Escape', () => {
+    const { container } = render(<AppShell store={store} />);
+
+    const exitBtn = container.querySelector('#exitFocusBtn');
+    expect(exitBtn).toBeInTheDocument();
+    expect(exitBtn).toHaveTextContent('Exit Focus');
+    expect(exitBtn).toHaveTextContent('Esc');
+
+    act(() => {
+      document.body.classList.add('focus-mode');
+      window.dispatchEvent(new CustomEvent('focus-mode-change', { detail: true }));
+    });
+
+    fireEvent.click(exitBtn!);
+    expect(document.body.classList.contains('focus-mode')).toBe(false);
+
+    act(() => {
+      document.body.classList.add('focus-mode');
+      window.dispatchEvent(new CustomEvent('focus-mode-change', { detail: true }));
+    });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.body.classList.contains('focus-mode')).toBe(false);
   });
 });
